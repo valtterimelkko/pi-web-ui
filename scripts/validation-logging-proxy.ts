@@ -18,21 +18,22 @@
  * "effort". Secrets are never logged.
  *
  * ── Typical use ───────────────────────────────────────────────────────────────
- *   # 1. start the proxy in front of z.ai's Anthropic-compatible endpoint
+ *   # 1. start the proxy in front of a provider endpoint (any runtime's)
  *   npm run validate:proxy -- \
- *     --upstream https://api.z.ai/api/anthropic \
+ *     --upstream https://openrouter.ai/api/v1 \
  *     --port 8799 \
  *     --log /tmp/reqs.jsonl \
  *     --extract model,output_config.effort,thinking.type \
  *     --header-allowlist anthropic-beta
  *
- *   # 2. point the runtime at it. For a Claude profile, set the profile baseUrl
- *   #    (or ANTHROPIC_BASE_URL) to http://127.0.0.1:8799 — see the
- *   #    pi-web-ui-internal-api-orchestration skill for per-runtime recipes.
+ *   # 2. point the runtime at it (OpenCode provider `baseURL`, Pi provider
+ *   #    `baseUrl`) — see the pi-web-ui-internal-api-orchestration skill for
+ *   #    per-runtime recipes. Claude profiles have no endpoint override: every
+ *   #    Claude profile runs on the native Anthropic subscription.
  *
  *   # 3. drive a prompt through the Internal API, then read /tmp/reqs.jsonl:
- *   #    {"ts":...,"model":"glm-5.2","output_config.effort":"high",
- *   #     "headers":{"anthropic-beta":"...context-1m-2025-08-07..."}}
+ *   #    {"ts":...,"model":"...","output_config.effort":"high",
+ *   #     "headers":{...}}
  *
  * Tip: the proxy is for WIRE INSPECTION. You only need enough requests to
  * confirm the shape — capture, then abort the turn. Measure latency/completion
@@ -59,7 +60,7 @@ function parseArgs(argv: string[]) {
   const upstream = get('--upstream');
   if (!upstream) {
     console.error('validation-logging-proxy: --upstream <url> is required');
-    console.error('  e.g. --upstream https://api.z.ai/api/anthropic --port 8799 --log /tmp/reqs.jsonl');
+    console.error('  e.g. --upstream https://openrouter.ai/api/v1 --port 8799 --log /tmp/reqs.jsonl');
     process.exit(2);
   }
   const log = get('--log') ?? '/tmp/validation-proxy-reqs.jsonl';

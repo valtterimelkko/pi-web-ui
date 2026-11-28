@@ -1,49 +1,6 @@
 {
-  "defaultProfileId": "glm53-claude-sdk-native-profile",
+  "defaultProfileId": "claude-sonnet-sdk-subscription",
   "profiles": [
-    {
-      "id": "glm53-claude-sdk-native-profile",
-      "label": "GLM 5.3 — Claude SDK",
-      "backend": "sdk-subscription",
-      "launcherType": "native-env",
-      "baseUrl": "https://api.z.ai/api/anthropic",
-      "authTokenEnv": "GLM_CODING_PLAN_TOKEN",
-      "authMode": "anthropic-compatible-token",
-      "model": "sonnet",
-      "modelMode": "claude-alias",
-      "modelAliases": {
-        "ANTHROPIC_DEFAULT_SONNET_MODEL": "glm-5.3[1m]",
-        "ANTHROPIC_DEFAULT_HAIKU_MODEL": "glm-4.7",
-        "ANTHROPIC_DEFAULT_OPUS_MODEL": "glm-5.3[1m]"
-      },
-      "settingSources": [
-        "user",
-        "project"
-      ],
-      "skills": "all",
-      "permissionMode": "dontAsk",
-      "allowedTools": [
-        "Bash",
-        "Read",
-        "Edit",
-        "Write",
-        "Glob",
-        "Grep",
-        "WebFetch",
-        "WebSearch",
-        "Task",
-        "NotebookEdit",
-        "Skill",
-        "TodoWrite"
-      ],
-      "maxConcurrent": 2,
-      "enabled": true,
-      "env": {
-        "API_TIMEOUT_MS": "3000000",
-        "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "1000000",
-        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
-      }
-    },
     {
       "id": "claude-sonnet-sdk-subscription",
       "label": "Claude Sonnet — SDK subscription",
@@ -73,49 +30,6 @@
       ],
       "maxConcurrent": 2,
       "enabled": true
-    },
-    {
-      "id": "glm53-claude-cli-direct",
-      "label": "GLM 5.3 — Claude CLI direct fallback",
-      "backend": "cli-direct",
-      "launcherType": "native-env",
-      "baseUrl": "https://api.z.ai/api/anthropic",
-      "authTokenEnv": "GLM_CODING_PLAN_TOKEN",
-      "authMode": "anthropic-compatible-token",
-      "model": "sonnet",
-      "modelMode": "claude-alias",
-      "modelAliases": {
-        "ANTHROPIC_DEFAULT_SONNET_MODEL": "glm-5.3[1m]",
-        "ANTHROPIC_DEFAULT_HAIKU_MODEL": "glm-4.7",
-        "ANTHROPIC_DEFAULT_OPUS_MODEL": "glm-5.3[1m]"
-      },
-      "settingSources": [
-        "user",
-        "project"
-      ],
-      "skills": "all",
-      "permissionMode": "dontAsk",
-      "allowedTools": [
-        "Bash",
-        "Read",
-        "Edit",
-        "Write",
-        "Glob",
-        "Grep",
-        "WebFetch",
-        "WebSearch",
-        "Task",
-        "NotebookEdit",
-        "Skill",
-        "TodoWrite"
-      ],
-      "maxConcurrent": 2,
-      "enabled": true,
-      "env": {
-        "API_TIMEOUT_MS": "3000000",
-        "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "1000000",
-        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
-      }
     },
     {
       "launcherType": "native-env",

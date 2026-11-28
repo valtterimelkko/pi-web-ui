@@ -2,7 +2,7 @@
 #
 # scripts/notify.sh — self-notification helper for terminal CLI agent sessions.
 #
-# Lets an agent run directly from the terminal (claude / glm / pi / opencode /
+# Lets an agent run directly from the terminal (claude / pi / opencode /
 # agy) ping the operator on Telegram through the Pi Web UI notification layer,
 # WITHOUT going through the web UI. It submits to the explicit-emit Internal
 # API endpoint over the local Unix socket, health-waits through short restarts,

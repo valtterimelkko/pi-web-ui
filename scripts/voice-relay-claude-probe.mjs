@@ -19,7 +19,7 @@
  * Usage:
  *   node scripts/voice-relay-claude-probe.mjs --base http://localhost:3093 \
  *     --origin https://pi.letsautomate.work --password validation-pass \
- *     [--profile glm53-claude-sdk-native-profile] [--out /tmp/path.json]
+ *     [--profile claude-sonnet-sdk-subscription] [--out /tmp/path.json]
  *
  * The TALKER model key must be in the SERVER's environment (the talker_turn
  * handler runs server-side). Exits 0 on PASS.
@@ -37,7 +37,7 @@ function flag(name, fallback) {
 const base = flag('base', 'http://localhost:3093');
 const origin = flag('origin', 'https://pi.letsautomate.work');
 const password = flag('password', 'validation-pass');
-const profile = flag('profile', 'glm53-claude-sdk-native-profile');
+const profile = flag('profile', 'claude-sonnet-sdk-subscription');
 const claudeSessionDir = flag('claude-session-dir', '/tmp/pi-vc-p6/claude-sessions');
 const outPath = flag('out', `/tmp/voice-relay-claude-${Date.now()}.json`);
 

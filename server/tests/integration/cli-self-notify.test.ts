@@ -6,7 +6,7 @@
  * correctly (method, path, bearer token, JSON body with the standard emoji
  * formatting) and maps HTTP status / missing-socket to the right exit code.
  *
- * The script is what an agent (claude / glm / pi / opencode / agy) calls from
+ * The script is what an agent (claude / pi / opencode / agy) calls from
  * the terminal to ping the operator; this test pins its contract so the docs
  * that tell agents to call it stay accurate.
  */

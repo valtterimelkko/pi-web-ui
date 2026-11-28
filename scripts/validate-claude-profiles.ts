@@ -2,13 +2,16 @@
 /**
  * Claude Profile Validation Runner
  *
- * Drives the Pi Web UI Internal API to validate Claude provider profiles
- * end-to-end: SDK backend, direct CLI backend, tool visibility, skills,
- * follow-up, and concurrency — all through a disposable validation server.
+ * Drives the Pi Web UI Internal API to validate Claude profiles
+ * end-to-end: SDK backend, direct CLI backend, tool visibility, skills and
+ * follow-up — all through a disposable validation server. Every profile is the
+ * native Anthropic subscription (the GLM/Z.ai profiles were retired on
+ * 2026-11-28), so each scenario also asserts the model identity is a Claude
+ * model and no pay-per-use key was used.
  *
  * Usage:
  *   npm run validate:server -- --dir "$VAL_DIR" --port 0 ...
- *   npx tsx scripts/validate-claude-profiles.ts --socket <sock> --token-path <token> [--glm-profile <id>] [--native-profile <id>]
+ *   npx tsx scripts/validate-claude-profiles.ts --socket <sock> --token-path <token> [--native-profile <id>] [--direct-profile <id>]
  *
  * Exit non-zero if any required scenario fails.
  */
@@ -28,7 +31,6 @@ function parseArgs(argv: string[]) {
   return {
     socketPath: get('--socket'),
     tokenPath: get('--token-path'),
-    glmProfile: get('--glm-profile'),
     nativeProfile: get('--native-profile'),
     directProfile: get('--direct-profile'),
     cwd: get('--cwd') || '/tmp/claude-profile-validate',
@@ -103,14 +105,14 @@ async function main() {
     results.push(await scenario2_sdkNativeSmoke(client, args));
   }
 
-  // ─── Scenario 3: SDK GLM profile smoke ───────────────────────────────────
+  // ─── Scenario 3: SDK profile tool visibility + skill ────────────────────
   if (!args.only || args.only.includes('3')) {
-    results.push(await scenario3_sdkGlmSmoke(client, args));
+    results.push(await scenario3_sdkToolVisibility(client, args));
   }
 
-  // ─── Scenario 4: direct CLI GLM smoke ────────────────────────────────────
+  // ─── Scenario 4: direct CLI profile smoke ───────────────────────────────
   if (!args.only || args.only.includes('4')) {
-    results.push(await scenario4_directCliGlm(client, args));
+    results.push(await scenario4_directCli(client, args));
   }
 
   // ─── Scenario 6: follow-up and profile persistence ───────────────────────
@@ -173,7 +175,7 @@ async function scenario1_exposeProfiles(
 
   // Profile entries visible (if profiles are configured)
   const profileModels = claudeModels.filter((m: any) => m.id?.startsWith('profile:'));
-  if (args.glmProfile || args.nativeProfile) {
+  if (args.nativeProfile || args.directProfile) {
     assert(r, 'Profile-backed model entries visible', profileModels.length > 0,
       profileModels.map((m: any) => m.id).join(', '));
   } else {
@@ -230,11 +232,8 @@ async function scenario2_sdkNativeSmoke(
       : [];
 
     assert(r, 'session_init event present', !!initEvent);
-    assert(r, 'model is a Claude model (not GLM)',
+    assert(r, 'model is a Claude model',
       !!modelInInit && modelInInit.toLowerCase().includes('claude'),
-      `init model=${modelInInit}`);
-    assert(r, 'model is NOT glm',
-      !modelInInit?.toLowerCase().includes('glm'),
       `init model=${modelInInit}`);
     assert(r, 'apiKeySource is none (subscription, not pay-per-use)',
       apiKeySource === 'none',
@@ -273,31 +272,31 @@ async function scenario2_sdkNativeSmoke(
   return r;
 }
 
-async function scenario3_sdkGlmSmoke(
+async function scenario3_sdkToolVisibility(
   client: InternalApiClient,
   args: ReturnType<typeof parseArgs>,
 ): Promise<ScenarioResult> {
-  const r = makeResult('Scenario 3: SDK GLM profile smoke');
-  if (!args.glmProfile) {
+  const r = makeResult('Scenario 3: SDK profile tool visibility + skill');
+  if (!args.nativeProfile) {
     r.skipped = true;
-    r.reason = 'No GLM profile specified (--glm-profile)';
+    r.reason = 'No SDK profile specified (--native-profile)';
     return r;
   }
   const start = Date.now();
 
   try {
-    const cwd = path.join(args.cwd, 's3-glm');
+    const cwd = path.join(args.cwd, 's3-sdk');
     fs.mkdirSync(cwd, { recursive: true });
     const session = await client.createSession({
       runtime: 'claude',
       cwd,
-      model: `profile:${args.glmProfile}`,
+      model: `profile:${args.nativeProfile}`,
     });
     assert(r, 'session created', !!session.sessionId);
 
     // Stream full events to check tool visibility
     const events = await client.promptStream(session.sessionId, {
-      message: 'This is a validation smoke test for GLM via Claude SDK profile. In your assigned cwd only, create sdk-glm-smoke.txt containing SDK_GLM_OK, read it back. Then load the uk-home-diy-product-search skill and summarise the canonical script path from the skill. Do not browse websites.',
+      message: 'This is a validation smoke test for a Claude SDK profile. In your assigned cwd only, create sdk-profile-smoke.txt containing SDK_PROFILE_OK, read it back. Then load the uk-home-diy-product-search skill and summarise the canonical script path from the skill. Do not browse websites.',
       verbosity: 'full',
     });
 
@@ -307,19 +306,15 @@ async function scenario3_sdkGlmSmoke(
 
     // ── Model identity verification (the critical check) ────────────────────
     const initEvent = events.find((e: any) => e.type === 'session_init');
-    const resultEvent = events.find((e: any) => e.type === 'claude_result' || e.type === 'result');
     const initData = initEvent?.data as Record<string, unknown> | undefined;
     const modelInInit = initData?.model as string | undefined;
     const apiKeySource = initData?.apiKeySource as string | undefined;
 
     assert(r, 'session_init event present', !!initEvent);
-    assert(r, 'model is GLM 5.3 (not Claude)',
-      !!modelInInit && modelInInit.toLowerCase().includes('glm-5.3'),
+    assert(r, 'model is a Claude model',
+      !!modelInInit && modelInInit.toLowerCase().includes('claude'),
       `init model=${modelInInit}`);
-    assert(r, 'model is NOT a Claude model',
-      !modelInInit?.toLowerCase().includes('claude'),
-      `init model=${modelInInit}`);
-    assert(r, 'apiKeySource is none (subscription token, not pay-per-use)',
+    assert(r, 'apiKeySource is none (subscription, not pay-per-use)',
       apiKeySource === 'none',
       `apiKeySource=${apiKeySource}`);
     assert(r, 'apiKeySource is NOT environment_key (would mean pay-per-use)',
@@ -333,7 +328,7 @@ async function scenario3_sdkGlmSmoke(
     assert(r, 'assistant text events visible', textEvents.length > 0);
 
     // Check file was created
-    const fileExists = fs.existsSync(path.join(cwd, 'sdk-glm-smoke.txt'));
+    const fileExists = fs.existsSync(path.join(cwd, 'sdk-profile-smoke.txt'));
     assert(r, 'file created', fileExists);
 
     // Check skill was loaded
@@ -342,7 +337,7 @@ async function scenario3_sdkGlmSmoke(
 
     // Save event stream
     fs.writeFileSync(
-      path.join(args.artifactsDir, 's3-glm-events.jsonl'),
+      path.join(args.artifactsDir, 's3-sdk-events.jsonl'),
       events.map((e) => JSON.stringify(e)).join('\n'),
     );
 
@@ -355,11 +350,11 @@ async function scenario3_sdkGlmSmoke(
   return r;
 }
 
-async function scenario4_directCliGlm(
+async function scenario4_directCli(
   client: InternalApiClient,
   args: ReturnType<typeof parseArgs>,
 ): Promise<ScenarioResult> {
-  const r = makeResult('Scenario 4: direct CLI GLM smoke');
+  const r = makeResult('Scenario 4: direct CLI profile smoke');
   if (!args.directProfile) {
     r.skipped = true;
     r.reason = 'No direct CLI profile specified (--direct-profile)';
@@ -389,10 +384,10 @@ async function scenario4_directCliGlm(
     const modelInInit = initData?.model as string | undefined;
     const apiKeySource = initData?.apiKeySource as string | undefined;
 
-    assert(r, 'model is GLM 5.3 (direct CLI path)',
-      !!modelInInit && modelInInit.toLowerCase().includes('glm-5.3'),
+    assert(r, 'model is a Claude model (direct CLI path)',
+      !!modelInInit && modelInInit.toLowerCase().includes('claude'),
       `init model=${modelInInit}`);
-    assert(r, 'apiKeySource is none (direct CLI also uses subscription token)',
+    assert(r, 'apiKeySource is none (direct CLI also uses the subscription login)',
       apiKeySource === 'none',
       `apiKeySource=${apiKeySource}`);
 
@@ -421,9 +416,9 @@ async function scenario6_followUp(
   args: ReturnType<typeof parseArgs>,
 ): Promise<ScenarioResult> {
   const r = makeResult('Scenario 6: follow-up and profile persistence');
-  if (!args.glmProfile) {
+  if (!args.nativeProfile) {
     r.skipped = true;
-    r.reason = 'No GLM profile specified';
+    r.reason = 'No SDK profile specified (--native-profile)';
     return r;
   }
   const start = Date.now();
@@ -436,7 +431,7 @@ async function scenario6_followUp(
     const session = await client.createSession({
       runtime: 'claude',
       cwd,
-      model: `profile:${args.glmProfile}`,
+      model: `profile:${args.nativeProfile}`,
     });
     assert(r, 'session created', !!session.sessionId);
 
@@ -460,7 +455,7 @@ async function scenario6_followUp(
 
     // Check profile persisted across turns
     const info = await client.getSessionInfo(session.sessionId);
-    assert(r, 'same profile on follow-up', (info as any).claudeProfileId === args.glmProfile);
+    assert(r, 'same profile on follow-up', (info as any).claudeProfileId === args.nativeProfile);
 
     await client.deleteSession(session.sessionId).catch(() => {});
   } catch (err) {
@@ -476,9 +471,9 @@ async function scenario8_skillWorkflow(
   args: ReturnType<typeof parseArgs>,
 ): Promise<ScenarioResult> {
   const r = makeResult('Scenario 8: real-ish skill workflow');
-  if (!args.glmProfile) {
+  if (!args.nativeProfile) {
     r.skipped = true;
-    r.reason = 'No GLM profile specified';
+    r.reason = 'No SDK profile specified (--native-profile)';
     return r;
   }
   const start = Date.now();
@@ -489,7 +484,7 @@ async function scenario8_skillWorkflow(
     const session = await client.createSession({
       runtime: 'claude',
       cwd,
-      model: `profile:${args.glmProfile}`,
+      model: `profile:${args.nativeProfile}`,
     });
 
     const result = await client.prompt(session.sessionId, {
@@ -524,7 +519,7 @@ function buildReport(results: ScenarioResult[], totalDuration: number, args: Ret
     '',
     `**Date:** ${new Date().toISOString()}`,
     `**Duration:** ${totalDuration}ms`,
-    `**Profiles:** glm=${args.glmProfile || '(none)'}, native=${args.nativeProfile || '(none)'}, direct=${args.directProfile || '(none)'}`,
+    `**Profiles:** native=${args.nativeProfile || '(none)'}, direct=${args.directProfile || '(none)'}`,
     '',
     '## Results',
     '',

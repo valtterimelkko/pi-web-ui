@@ -11,12 +11,12 @@
  *   - hermetic native roots               → ANTIGRAVITY_NATIVE_CONVERSATIONS_DIR
  *                                            and COMMAND_CODE_CLI_HOME_DIR point
  *                                            inside the validation directory
- *   - CLAUDE_CONFIG_DIR (server default)  → <dir>/claude-config, seeded with a
- *       settings.json env block (ANTHROPIC_BASE_URL/ANTHROPIC_AUTH_TOKEN from
- *       the operator's GLM_CODING_PLAN_TOKEN) so the adopted Claude child's
- *       native `claude --resume` turn can authenticate via the same
- *       Anthropic-compatible GLM endpoint the claude profiles use. The token
- *       is copied only into the 0700 temp dir and never logged.
+ *   - CLAUDE_CONFIG_DIR (server default)  → <dir>/claude-config, a fresh
+ *       config dir seeded only with the CLI's onboarding marker. The adopted
+ *       Claude child's native `claude --resume` turn therefore needs a Claude
+ *       Code login inside that config dir. (Until 2026-11-28 the script seeded
+ *       it with the operator's GLM endpoint credentials; that route is retired
+ *       and every Claude profile runs on the native Anthropic subscription.)
  *
  * Phases:
  *   1. capabilities advertises contract 1.40.0
@@ -26,7 +26,8 @@
  *   4. POST /sessions/adopt-native links each under the parent; registry
  *      records carry parentSessionId, source 'native-discovered', runtime ids
  *   5. each adopted child is prompted via POST /sessions/:id/prompt and
- *      completes a real turn (fixture, stub, and real GLM-backed claude CLI);
+ *      completes a real turn (fixture, stub, and the real claude CLI on the
+ *      subscription login);
  *      run receipts complete; child status transitions observed; parent's
  *      broker key receives child_dispatched AND child_turn_ended per child
  *   6. Playwright: the parent's chat view shows the live child in
@@ -36,8 +37,7 @@
  *
  * Usage:
  *   node scripts/live-validate-parent-child-e2e.mjs [--port 3588] [--keep]
- *        [--model zai/glm-5.3-flash] [--env-file /root/.pi-web-ui/production.env]
- *        [--skip-browser]
+ *        [--model zai/glm-5.3-flash] [--skip-browser]
  *
  * Exits 0 on PASS, 1 on FAIL.
  */
@@ -64,8 +64,6 @@ function hasFlag(name) {
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(arg('port', '3588'));
 const MODEL = arg('model', 'zai/glm-5.3-flash');
-const ENV_FILE = arg('env-file', path.join('/root/.pi-web-ui', 'production.env'));
-const GLM_BASE_URL = arg('glm-base-url', 'https://api.z.ai/api/anthropic');
 const KEEP = hasFlag('keep');
 const SKIP_BROWSER = hasFlag('skip-browser');
 const PASSWORD = `pc-e2e-${crypto.randomBytes(9).toString('base64url')}`;
@@ -160,19 +158,6 @@ async function waitForReadiness(deadlineMs = 120_000) {
     await sleep(500);
   }
   return false;
-}
-
-/** Parse one KEY=VALUE from a dotenv-style env file (never logging values). */
-function readEnvKey(filePath, key) {
-  let content = '';
-  try { content = fs.readFileSync(filePath, 'utf-8'); } catch { return undefined; }
-  for (const line of content.split('\n')) {
-    const m = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
-    if (m && m[1] === key) {
-      return m[2].replace(/^["']|["']$/g, '').trim() || undefined;
-    }
-  }
-  return undefined;
 }
 
 async function pickFreePort(preferred) {
@@ -279,27 +264,20 @@ async function main() {
   const workspace = path.join(validationDir, 'workspace');
   for (const dir of [validationDir, workspace]) await fsp.mkdir(dir, { recursive: true, mode: 0o700 });
 
-  // GLM endpoint credentials for the adopted Claude child's native turn. The
-  // token is copied only into the 0700 temp validation dir and never logged.
-  const glmToken = readEnvKey(ENV_FILE, 'GLM_CODING_PLAN_TOKEN');
+  // The adopted Claude child's native turn runs under the disposable server's
+  // isolated CLAUDE_CONFIG_DIR. Seed only the CLI's onboarding marker so a
+  // headless resume does not stop on a first-run dialog. No credentials are
+  // copied: the turn authenticates with whatever Claude Code login exists in
+  // that (fresh) config dir — usually none, so expect the claude child phase to
+  // fail auth unless a login was arranged for it.
   const claudeConfigDir = path.join(validationDir, 'claude-config');
   await fsp.mkdir(claudeConfigDir, { recursive: true, mode: 0o700 });
-  if (glmToken) {
-    await fsp.writeFile(
-      path.join(claudeConfigDir, 'settings.json'),
-      JSON.stringify({ env: { ANTHROPIC_BASE_URL: GLM_BASE_URL, ANTHROPIC_AUTH_TOKEN: glmToken } }, null, 2),
-      { mode: 0o600 },
-    );
-    // Fresh config dir: seed the CLI's onboarding marker so headless resume
-    // does not stop on a first-run dialog.
-    await fsp.writeFile(
-      path.join(claudeConfigDir, '.claude.json'),
-      JSON.stringify({ hasCompletedOnboarding: true, theme: 'dark' }),
-      { mode: 0o600 },
-    );
-  } else {
-    log('WARNING: GLM_CODING_PLAN_TOKEN not found in', ENV_FILE, '— the claude child turn will likely fail auth');
-  }
+  await fsp.writeFile(
+    path.join(claudeConfigDir, '.claude.json'),
+    JSON.stringify({ hasCompletedOnboarding: true, theme: 'dark' }),
+    { mode: 0o600 },
+  );
+  log('WARNING: the validation Claude config dir is fresh — the claude child turn needs a Claude Code login there and will likely fail auth');
 
   // Disposable bcrypt hash for the disposable server's AUTH_PASSWORD.
   const requireFromRepo = createRequire(path.join(REPO, 'package.json'));
@@ -331,8 +309,7 @@ async function main() {
   const wrapper = spawn(
     process.execPath,
     ['--import', 'tsx', path.join(REPO, 'scripts', 'validation-server.ts'),
-      '--dir', validationDir, '--port', String(port), '--command-code-fixture',
-      '--env-file', ENV_FILE, '--env-key', 'GLM_CODING_PLAN_TOKEN'],
+      '--dir', validationDir, '--port', String(port), '--command-code-fixture'],
     { cwd: REPO, env, stdio: ['ignore', logStream, logStream], detached: true },
   );
   fs.closeSync(logStream);
@@ -486,7 +463,7 @@ async function main() {
         && receipt.json?.sessionId === agyId, `status=${receipt.json?.status}`);
     }
 
-    // 5c. Claude (REAL native `claude --resume` turn against the GLM endpoint).
+    // 5c. Claude (REAL native `claude --resume` turn on the subscription login).
     // Detached so the child's registry status transition (idle→running→idle)
     // is observable while the turn runs.
     const claudeId = childIds.claude;
