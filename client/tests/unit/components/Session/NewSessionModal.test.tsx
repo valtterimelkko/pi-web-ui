@@ -3,8 +3,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { NewSessionModal } from '../../../../src/components/Session/NewSessionModal';
 
 // A Claude profile matrix that includes a Channel backend entry, mirroring the
-// production 11-profile matrix (Claude {sonnet,opus,haiku} x {SDK, CLI-direct,
-// channel}). Used to drive the structured provider → backend → model selector.
+// production 10-profile matrix (Claude {sonnet,opus,haiku} x {SDK, CLI-direct,
+// channel} + Fable SDK). Every entry is the native Anthropic subscription.
+// Used to drive the structured backend → model selector.
 const CLAUDE_PROFILE_MODELS = [
   { id: 'sonnet', displayName: 'Claude Sonnet', provider: 'anthropic' },
   { id: 'opus', displayName: 'Claude Opus', provider: 'anthropic' },
@@ -14,8 +15,6 @@ const CLAUDE_PROFILE_MODELS = [
   { id: 'profile:claude-fable-sdk', displayName: 'Claude Fable — SDK', provider: 'anthropic', backend: 'sdk-subscription', claudeModel: 'fable' },
   { id: 'profile:claude-opus-cli-direct', displayName: 'Claude Opus', provider: 'anthropic', backend: 'cli-direct', claudeModel: 'opus' },
   { id: 'profile:claude-sonnet-channel', displayName: 'Claude Sonnet', provider: 'anthropic', backend: 'channel', claudeModel: 'sonnet' },
-  { id: 'profile:glm52-claude-sdk', displayName: 'GLM 5.3 via Claude SDK', provider: 'zai', backend: 'sdk-subscription', claudeModel: 'glm-5.3[1m]' },
-  { id: 'profile:glm52-cli-direct', displayName: 'GLM 5.3 via CLI direct', provider: 'zai', backend: 'cli-direct', claudeModel: 'glm-5.3[1m]' },
 ];
 
 const PI_MODELS = [
@@ -302,26 +301,24 @@ describe('NewSessionModal — Claude backend selector', () => {
     expect(screen.getByTestId('claude-backend-sdk-subscription').className).toContain('border-amber-500');
   });
 
-  it('switching providers does not fall back onto the locked Channel backend', async () => {
+  it('offers no provider toggle and never auto-selects the locked Channel backend when switching backend', async () => {
     await selectClaude();
 
-    // GLM provider has no Channel backend; switching to it and back must keep a
-    // selectable backend active, never Channel.
-    if (screen.queryByTestId('claude-provider-glm')) {
-      fireEvent.click(screen.getByTestId('claude-provider-glm'));
-      // GLM only exposes SDK + CLI direct — Channel must not be present.
-      expect(screen.queryByTestId('claude-backend-channel')).toBeNull();
-    }
+    // Only Claude is offered, so there is no provider axis to switch away and back.
+    expect(screen.queryByTestId('claude-provider-toggle')).toBeNull();
+    fireEvent.click(screen.getByTestId('claude-backend-cli-direct'));
+    fireEvent.click(screen.getByTestId('claude-backend-sdk-subscription'));
+    expect(screen.queryByTestId('claude-backend-channel')).not.toBeNull();
+    expect(screen.getByTestId('claude-backend-sdk-subscription').className).toContain('border-amber-500');
   });
 
-  it('describes the resolved GLM profile as GLM 5.3 with a 1M context window', async () => {
+  it('describes the resolved profile as the native Claude subscription (no GLM route)', async () => {
     await selectClaude();
 
-    fireEvent.click(screen.getByTestId('claude-provider-glm'));
-
     const hint = screen.getByTestId('claude-resolved-profile');
-    expect(hint.textContent).toContain('GLM 5.3');
-    expect(hint.textContent).not.toContain('5.2');
-    expect(hint.textContent).toContain('1M context window');
+    expect(hint.textContent).toContain('Native Claude subscription');
+    expect(hint.textContent).not.toMatch(/GLM/i);
+    // The Claude selector itself names no other provider.
+    expect(screen.getByTestId('claude-model-selector').textContent).not.toMatch(/GLM/i);
   });
 });

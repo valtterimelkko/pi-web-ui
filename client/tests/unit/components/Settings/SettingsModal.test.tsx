@@ -7,7 +7,7 @@ const apiGetMock = vi.hoisted(() => vi.fn());
 // Profile entries returned by GET /api/models?sdkType=claude (profile-backed).
 const CLAUDE_PROFILES = [
   { id: 'profile:claude-sonnet-sdk', displayName: 'Claude Sonnet', provider: 'anthropic', backend: 'sdk-subscription', claudeModel: 'sonnet' },
-  { id: 'profile:glm52-claude-sdk', displayName: 'GLM 5.2 via Claude SDK', provider: 'zai', backend: 'sdk-subscription', claudeModel: 'glm-5.2[1m]' },
+  { id: 'profile:claude-opus-sdk', displayName: 'Claude Opus', provider: 'anthropic', backend: 'sdk-subscription', claudeModel: 'opus' },
   { id: 'profile:claude-haiku-sdk', displayName: 'Claude Haiku', provider: 'anthropic', backend: 'sdk-subscription', claudeModel: 'haiku' },
 ];
 

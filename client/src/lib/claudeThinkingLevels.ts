@@ -25,7 +25,6 @@ export const ALL_THINKING_LEVELS: readonly ThinkingLevel[] = [
 /** A Claude profile/model entry from GET /api/models?sdkType=claude. */
 export interface ClaudeModelEntryLike {
   id: string;
-  provider?: string;
   claudeModel?: string;
   /** Server-advertised levels (contract truth when present). */
   thinkingLevels?: readonly string[];
@@ -52,10 +51,9 @@ function supportsMaxByAlias(model?: string | null): boolean {
  *
  * Resolution order:
  *  1. Server-advertised `thinkingLevels` on the matching profile entry.
- *  2. Z.ai profiles (GLM via Claude-native effort) → all levels.
- *  3. Substring match for sonnet/opus on the profile's claudeModel, then on
+ *  2. Substring match for sonnet/opus on the profile's claudeModel, then on
  *     the raw session model string (covers resolved ids like claude-sonnet-5).
- *  4. Legacy ceiling otherwise (haiku, unknown models).
+ *  3. Legacy ceiling otherwise (haiku, unknown models).
  */
 export function claudeAvailableThinkingLevels(
   sessionModel: string | null | undefined,
@@ -66,7 +64,7 @@ export function claudeAvailableThinkingLevels(
     if (entry.thinkingLevels && entry.thinkingLevels.length > 0) {
       return normalizeLevels(entry.thinkingLevels);
     }
-    if (entry.provider === 'zai' || supportsMaxByAlias(entry.claudeModel)) {
+    if (supportsMaxByAlias(entry.claudeModel)) {
       return ALL_THINKING_LEVELS;
     }
     return LEGACY_THINKING_LEVELS;

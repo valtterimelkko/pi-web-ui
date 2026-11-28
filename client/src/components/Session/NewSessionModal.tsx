@@ -29,20 +29,15 @@ const piModelLabel = (model: PiModelEntry) => {
   return model.provider === 'openai-codex' ? `Codex / ${name}` : `${model.provider} / ${name}`;
 };
 
-// ─── Claude provider/backend/model selection ──────────────────────────────────
-
-type ClaudeProvider = 'claude' | 'glm';
+// ─── Claude backend/model selection ──────────────────────────────────────────
 
 interface ClaudeModelEntry {
   id: string;            // 'sonnet' | 'opus' | 'haiku' | 'fable' | 'profile:<id>'
   displayName: string;
-  provider: string;      // 'anthropic' | 'zai'
+  provider: string;      // always 'anthropic': every Claude profile is the native subscription
   backend?: 'sdk-subscription' | 'cli-direct' | 'channel';
   claudeModel?: string;  // sonnet/opus/haiku/fable for profile entries
 }
-
-const PROVIDER_OF = (entry: ClaudeModelEntry): ClaudeProvider =>
-  entry.provider === 'zai' ? 'glm' : 'claude';
 
 const BACKEND_ORDER = ['sdk-subscription', 'cli-direct', 'channel'] as const;
 const BACKEND_LABEL: Record<string, string> = {
@@ -50,7 +45,6 @@ const BACKEND_LABEL: Record<string, string> = {
   'cli-direct': 'CLI direct',
   'channel': 'Channel',
 };
-const PROVIDER_LABEL: Record<ClaudeProvider, string> = { claude: 'Claude', glm: 'GLM' };
 const MODEL_LABEL: Record<string, string> = { sonnet: 'Sonnet', opus: 'Opus', haiku: 'Haiku', fable: 'Fable' };
 
 /**
@@ -66,40 +60,32 @@ const isBackendLocked = (backend: string) => LOCKED_BACKENDS.has(backend);
 const profileEntries = (models: ClaudeModelEntry[]) =>
   models.filter((m) => m.id.startsWith('profile:') && m.backend);
 
-const providersOf = (models: ClaudeModelEntry[]): ClaudeProvider[] => {
-  const set = new Set<ClaudeProvider>();
-  for (const m of profileEntries(models)) set.add(PROVIDER_OF(m));
-  return (['claude', 'glm'] as ClaudeProvider[]).filter((p) => set.has(p));
-};
-
-const backendsOf = (models: ClaudeModelEntry[], provider: ClaudeProvider): string[] => {
+const backendsOf = (models: ClaudeModelEntry[]): string[] => {
   const set = new Set<string>();
-  for (const m of profileEntries(models)) if (PROVIDER_OF(m) === provider && m.backend) set.add(m.backend);
+  for (const m of profileEntries(models)) if (m.backend) set.add(m.backend);
   return BACKEND_ORDER.filter((b) => set.has(b));
 };
 
-/** Selectable backends for a provider: configured backends minus locked ones.
+/** Selectable backends: configured backends minus locked ones.
  *  Locked backends still render (disabled) but are never auto-selected. */
-const selectableBackendsOf = (models: ClaudeModelEntry[], provider: ClaudeProvider): string[] =>
-  backendsOf(models, provider).filter((b) => !isBackendLocked(b));
+const selectableBackendsOf = (models: ClaudeModelEntry[]): string[] =>
+  backendsOf(models).filter((b) => !isBackendLocked(b));
 
-const modelsOf = (models: ClaudeModelEntry[], provider: ClaudeProvider, backend: string): string[] => {
+const modelsOf = (models: ClaudeModelEntry[], backend: string): string[] => {
   const set = new Set<string>();
   for (const m of profileEntries(models))
-    if (PROVIDER_OF(m) === provider && m.backend === backend && m.claudeModel) set.add(m.claudeModel);
+    if (m.backend === backend && m.claudeModel) set.add(m.claudeModel);
   return ['sonnet', 'opus', 'haiku', 'fable'].filter((mm) => set.has(mm));
 };
 
-/** Resolve a (provider, backend, model) selection to a `profile:<id>` model id. */
+/** Resolve a (backend, model) selection to a `profile:<id>` model id. */
 const resolveProfileId = (
   models: ClaudeModelEntry[],
-  provider: ClaudeProvider,
   backend: string,
   model: string,
 ): string | undefined => {
   const match = profileEntries(models).find(
-    (m) => PROVIDER_OF(m) === provider && m.backend === backend &&
-      (provider === 'glm' || m.claudeModel === model),
+    (m) => m.backend === backend && m.claudeModel === model,
   );
   return match?.id;
 };
@@ -124,8 +110,7 @@ export function NewSessionModal({ isOpen, onClose, onCreateSession, onOpenDriveM
   const [piModelsLoading, setPiModelsLoading] = useState(false);
   const [claudeModels, setClaudeModels] = useState<ClaudeModelEntry[]>([]);
   const [claudeModelsLoading, setClaudeModelsLoading] = useState(false);
-  // Structured Claude selection: provider → backend → model.
-  const [claudeProvider, setClaudeProvider] = useState<ClaudeProvider>('claude');
+  // Structured Claude selection: backend → model.
   const [claudeBackend, setClaudeBackend] = useState<string>('sdk-subscription');
   const [claudeModel, setClaudeModel] = useState<string>('sonnet');
   const [commandCodeModel, setCommandCodeModel] = useState<string>('');
@@ -252,8 +237,8 @@ export function NewSessionModal({ isOpen, onClose, onCreateSession, onOpenDriveM
   }, [sdkType, devinFamilies, devinFamily]);
 
   // Fetch Claude models/profiles when the Claude session type is chosen so the
-  // user can pick a backend/provider profile (e.g. GLM 5.3 via SDK) before the
-  // session opens. Profiles surface as `profile:<id>` model entries.
+  // user can pick a backend profile before the session opens. Profiles surface
+  // as `profile:<id>` model entries.
   useEffect(() => {
     if (!isOpen || sdkType !== 'claude' || claudeModels.length > 0) return;
     let cancelled = false;
@@ -263,13 +248,10 @@ export function NewSessionModal({ isOpen, onClose, onCreateSession, onOpenDriveM
         if (cancelled) return;
         const models = (resp as { models?: ClaudeModelEntry[] }).models || [];
         setClaudeModels(models);
-        // Default to the first available provider/backend/model in priority order.
-        const provs = providersOf(models);
-        const prov = provs.includes('claude') ? 'claude' : (provs[0] || 'claude');
-        const backends = selectableBackendsOf(models, prov);
+        // Default to the first available backend/model in priority order.
+        const backends = selectableBackendsOf(models);
         const backend = backends[0] || 'sdk-subscription';
-        const ms = modelsOf(models, prov, backend);
-        setClaudeProvider(prov);
+        const ms = modelsOf(models, backend);
         setClaudeBackend(backend);
         setClaudeModel(ms.includes('sonnet') ? 'sonnet' : (ms[0] || 'sonnet'));
       })
@@ -282,23 +264,13 @@ export function NewSessionModal({ isOpen, onClose, onCreateSession, onOpenDriveM
     return () => { cancelled = true; };
   }, [isOpen, sdkType, claudeModels.length]);
 
-  // Switch provider: reset backend + model to the first available for it.
-  const selectProvider = (prov: ClaudeProvider) => {
-    setClaudeProvider(prov);
-    const backends = selectableBackendsOf(claudeModels, prov);
-    const backend = backends[0] || 'sdk-subscription';
-    setClaudeBackend(backend);
-    const ms = modelsOf(claudeModels, prov, backend);
-    setClaudeModel(ms.includes('sonnet') ? 'sonnet' : (ms[0] || 'sonnet'));
-  };
-
-  // Switch backend: reset model to the first available for provider+backend.
+  // Switch backend: reset model to the first available for that backend.
   // Locked backends (e.g. Channel) are never selectable here — the button is
   // disabled in the UI — but we guard defensively regardless.
   const selectBackend = (backend: string) => {
     if (isBackendLocked(backend)) return;
     setClaudeBackend(backend);
-    const ms = modelsOf(claudeModels, claudeProvider, backend);
+    const ms = modelsOf(claudeModels, backend);
     setClaudeModel(ms.includes('sonnet') ? 'sonnet' : (ms[0] || 'sonnet'));
   };
 
@@ -308,7 +280,7 @@ export function NewSessionModal({ isOpen, onClose, onCreateSession, onOpenDriveM
   const claudeModelArg = () => {
     if (sdkType !== 'claude') return undefined;
     if (profileEntries(claudeModels).length === 0) return claudeModel;
-    return resolveProfileId(claudeModels, claudeProvider, claudeBackend, claudeModel) || claudeModel;
+    return resolveProfileId(claudeModels, claudeBackend, claudeModel) || claudeModel;
   };
 
   // Every catalogue model the server lists is selectable. The choice is the
@@ -354,9 +326,8 @@ export function NewSessionModal({ isOpen, onClose, onCreateSession, onOpenDriveM
   }, [sessionCreation, onClose]);
 
   // Derived lists for the structured Claude selector.
-  const providerList = providersOf(claudeModels);
-  const backendList = backendsOf(claudeModels, claudeProvider);
-  const modelList = modelsOf(claudeModels, claudeProvider, claudeBackend);
+  const backendList = backendsOf(claudeModels);
+  const modelList = modelsOf(claudeModels, claudeBackend);
 
   const handleNavigate = (dir: DirectoryItem) => {
     fetchDirectories(dir.path);
@@ -708,14 +679,14 @@ export function NewSessionModal({ isOpen, onClose, onCreateSession, onOpenDriveM
             </div>
           )}
 
-          {/* Claude provider / backend / model selector */}
+          {/* Claude backend / model selector */}
           {sdkType === 'claude' && (
             <div className="mt-2 space-y-2" data-testid="claude-model-selector">
               {claudeModelsLoading ? (
                 <div className="flex items-center gap-2 text-xs text-content-muted dark:text-content-muted-dark py-2">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading profiles…
                 </div>
-              ) : providerList.length === 0 ? (
+              ) : backendList.length === 0 ? (
                 // No profiles configured — fall back to a simple model dropdown.
                 <div>
                   <p className="text-xs font-medium text-content-secondary dark:text-content-secondary-dark mb-1.5">Model</p>
@@ -733,27 +704,6 @@ export function NewSessionModal({ isOpen, onClose, onCreateSession, onOpenDriveM
                 </div>
               ) : (
                 <>
-                  {/* Provider */}
-                  <div>
-                    <p className="text-xs font-medium text-content-secondary dark:text-content-secondary-dark mb-1.5">Provider</p>
-                    <div className="flex gap-2" data-testid="claude-provider-toggle">
-                      {providerList.map((p) => (
-                        <button
-                          key={p}
-                          onClick={() => selectProvider(p)}
-                          data-testid={`claude-provider-${p}`}
-                          className={`px-3 py-1.5 rounded-xl border text-sm transition-all ${
-                            claudeProvider === p
-                              ? 'border-amber-500 bg-amber-500/10 text-content-primary dark:text-content-primary-dark font-medium ring-1 ring-amber-500/30'
-                              : 'border-outline-default dark:border-outline-default-dark bg-surface-subtle dark:bg-surface-dark-subtle text-content-secondary dark:text-content-secondary-dark hover:border-outline-strong dark:hover:border-outline-strong-dark'
-                          }`}
-                        >
-                          {PROVIDER_LABEL[p]}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
                   {/* Backend */}
                   <div>
                     <p className="text-xs font-medium text-content-secondary dark:text-content-secondary-dark mb-1.5">Backend</p>
@@ -793,8 +743,8 @@ export function NewSessionModal({ isOpen, onClose, onCreateSession, onOpenDriveM
                     )}
                   </div>
 
-                  {/* Model (Claude only) */}
-                  {claudeProvider === 'claude' && modelList.length > 0 && (
+                  {/* Model */}
+                  {modelList.length > 0 && (
                     <div>
                       <p className="text-xs font-medium text-content-secondary dark:text-content-secondary-dark mb-1.5">Model</p>
                       <select
@@ -811,9 +761,7 @@ export function NewSessionModal({ isOpen, onClose, onCreateSession, onOpenDriveM
                   )}
 
                   <p className="text-[11px] text-content-muted dark:text-content-muted-dark" data-testid="claude-resolved-profile">
-                    {claudeProvider === 'glm'
-                      ? 'GLM 5.3 · 1M context window, via the selected backend. Reasoning effort follows the Thinking Level in Settings.'
-                      : 'Native Claude subscription via the selected backend.'}
+                    Native Claude subscription via the selected backend.
                   </p>
                 </>
               )}
