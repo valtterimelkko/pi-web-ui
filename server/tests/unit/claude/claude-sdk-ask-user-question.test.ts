@@ -33,7 +33,7 @@ function makeAsyncGenerator(messages: any[]) {
 /** A minimal SDK message sequence that lets sendPrompt complete cleanly. */
 function completingMessages(claudeSessionId: string) {
   return [
-    { type: 'system', subtype: 'init', model: 'glm-5.2', session_id: claudeSessionId, tools: ['Read'], apiKeySource: 'none' },
+    { type: 'system', subtype: 'init', model: 'claude-sonnet-5', session_id: claudeSessionId, tools: ['Read'], apiKeySource: 'none' },
     { type: 'assistant', message: { id: 'msg1', content: [{ type: 'text', text: 'ok' }] }, session_id: claudeSessionId },
     { type: 'result', subtype: 'success', is_error: false, result: 'Done', usage: { input_tokens: 1, output_tokens: 1 }, session_id: claudeSessionId },
   ];
@@ -651,7 +651,7 @@ describe('ClaudeSdkService AskUserQuestion bridge', () => {
     mockQuery.mockImplementation((arg: any) => {
       const canUseTool = arg.options.canUseTool;
       return (async function* () {
-        yield { type: 'system', subtype: 'init', model: 'glm-5.2', session_id: claudeSessionId, apiKeySource: 'none' };
+        yield { type: 'system', subtype: 'init', model: 'claude-sonnet-5', session_id: claudeSessionId, apiKeySource: 'none' };
         // canUseTool registers the pending entry synchronously before awaiting.
         askPromise = canUseTool('AskUserQuestion', { questions: SAMPLE_QUESTIONS }, {
           toolUseID: 'toolu_err',

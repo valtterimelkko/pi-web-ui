@@ -6,8 +6,9 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
 /**
- * Verifies the base-alias routing fix: a bare Claude alias (sonnet/opus/haiku)
- * must resolve to a *native* Claude profile, never the (GLM) default profile.
+ * Verifies the base-alias routing rule: a bare Claude alias (sonnet/opus/haiku)
+ * must resolve to the native Claude SDK profile for that model, never the
+ * configured default profile (which may be another backend or model).
  */
 describe('ClaudeService base-alias routing', () => {
   let tmpDir: string;
@@ -23,10 +24,10 @@ describe('ClaudeService base-alias routing', () => {
     sessionDir = join(tmpDir, 'sessions');
     profilesPath = join(tmpDir, 'profiles.json');
     writeFileSync(profilesPath, JSON.stringify({
-      defaultProfileId: 'glm-sdk',
+      defaultProfileId: 'sonnet-cli-direct',
       profiles: [
-        { id: 'glm-sdk', label: 'GLM SDK', backend: 'sdk-subscription', launcherType: 'native-env',
-          baseUrl: 'https://api.z.ai/api/anthropic', authTokenEnv: 'NOPE', model: 'sonnet', skills: 'all' },
+        { id: 'sonnet-cli-direct', label: 'Sonnet CLI direct', backend: 'cli-direct', launcherType: 'native-env',
+          model: 'sonnet', skills: 'all' },
         { id: 'claude-sonnet-sdk', label: 'Claude Sonnet SDK', backend: 'sdk-subscription', launcherType: 'native-env',
           model: 'sonnet', skills: 'all' },
         { id: 'claude-opus-sdk', label: 'Claude Opus SDK', backend: 'sdk-subscription', launcherType: 'native-env',
@@ -59,7 +60,7 @@ describe('ClaudeService base-alias routing', () => {
     return entryOf(sessionId)?.claudeProfileId as string | undefined;
   }
 
-  it('routes bare "sonnet" to the native Claude profile, not the GLM default', async () => {
+  it('routes bare "sonnet" to the native Claude SDK profile, not the CLI-direct default', async () => {
     const { sessionId } = await svc().createSession(tmpDir, 'sonnet');
     expect(profileOf(sessionId)).toBe('claude-sonnet-sdk');
   });
@@ -69,7 +70,7 @@ describe('ClaudeService base-alias routing', () => {
     expect(profileOf(sessionId)).toBe('claude-opus-sdk');
   });
 
-  it('routes bare "fable" to the native Claude fable profile, not the GLM default', async () => {
+  it('routes bare "fable" to the native Claude fable profile, not the default', async () => {
     const { sessionId } = await svc().createSession(tmpDir, 'fable');
     expect(profileOf(sessionId)).toBe('claude-fable-sdk');
   });
@@ -82,9 +83,10 @@ describe('ClaudeService base-alias routing', () => {
     expect(entryOf(sessionId)).toMatchObject({ model: 'fable' });
   });
 
-  it('honors an explicit GLM profileId', async () => {
-    const { sessionId } = await svc().createSession(tmpDir, 'sonnet', undefined, 'glm-sdk');
-    expect(profileOf(sessionId)).toBe('glm-sdk');
+  it('honors an explicit non-default profileId', async () => {
+    const { sessionId } = await svc().createSession(tmpDir, 'sonnet', undefined, 'sonnet-cli-direct');
+    expect(profileOf(sessionId)).toBe('sonnet-cli-direct');
+    expect(entryOf(sessionId)).toMatchObject({ claudeProfileBackend: 'cli-direct', claudeProviderId: 'anthropic' });
   });
 
   it('rejects an empty explicit profile id instead of treating it as no selection', async () => {

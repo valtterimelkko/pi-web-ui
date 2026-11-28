@@ -32,7 +32,6 @@ describe('ClaudeSdkService integration with mocked SDK', () => {
     tmpDir = mkdtempSync(join(tmpdir(), 'claude-sdk-integ-'));
     profilesPath = join(tmpDir, 'profiles.json');
 
-    process.env.TEST_GLM_TOKEN = 'test-token-value';
     writeFileSync(profilesPath, JSON.stringify({
       profiles: [{
         id: 'test-sdk-profile',
@@ -44,21 +43,6 @@ describe('ClaudeSdkService integration with mocked SDK', () => {
         skills: 'all',
         permissionMode: 'dontAsk',
         allowedTools: ['Read', 'Write', 'Bash'],
-        maxConcurrent: 2,
-        enabled: true,
-      }, {
-        id: 'test-glm-profile',
-        label: 'GLM 5.2',
-        backend: 'sdk-subscription',
-        launcherType: 'native-env',
-        baseUrl: 'https://api.z.ai/api/anthropic',
-        authTokenEnv: 'TEST_GLM_TOKEN',
-        model: 'sonnet',
-        modelAliases: { ANTHROPIC_DEFAULT_SONNET_MODEL: 'glm-4.6' },
-        settingSources: ['user', 'project'],
-        skills: 'all',
-        permissionMode: 'dontAsk',
-        allowedTools: ['Read'],
         maxConcurrent: 2,
         enabled: true,
       }],
@@ -85,8 +69,8 @@ describe('ClaudeSdkService integration with mocked SDK', () => {
 
     // Mock SDK to emit init, assistant text, tool_use, tool_result, result
     mockQuery.mockReturnValue(makeAsyncGenerator([
-      { type: 'system', subtype: 'init', model: 'glm-5.2[1m]', session_id: claudeSessionId, tools: ['Read', 'Write'], apiKeySource: 'none' },
-      { type: 'assistant', message: { id: 'msg1', model: 'glm-5.2', content: [{ type: 'text', text: 'Creating file.' }] }, session_id: claudeSessionId },
+      { type: 'system', subtype: 'init', model: 'claude-sonnet-5', session_id: claudeSessionId, tools: ['Read', 'Write'], apiKeySource: 'none' },
+      { type: 'assistant', message: { id: 'msg1', model: 'claude-sonnet-5', content: [{ type: 'text', text: 'Creating file.' }] }, session_id: claudeSessionId },
       { type: 'assistant', message: { id: 'msg1', content: [{ type: 'tool_use', id: 'tool1', name: 'Write', input: { file_path: 'test.txt' } }] }, session_id: claudeSessionId },
       { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tool1', content: 'Written', is_error: false }] }, session_id: claudeSessionId },
       { type: 'result', subtype: 'success', is_error: false, result: 'Done', usage: { input_tokens: 10, output_tokens: 5 }, total_cost_usd: 0.01, session_id: claudeSessionId },
@@ -123,7 +107,7 @@ describe('ClaudeSdkService integration with mocked SDK', () => {
 
     // Verify model identity in session_init
     const initEvent = events.find((e) => e.type === 'session_init');
-    expect((initEvent?.data as any)?.model).toBe('glm-5.2[1m]');
+    expect((initEvent?.data as any)?.model).toBe('claude-sonnet-5');
     expect((initEvent?.data as any)?.apiKeySource).toBe('none');
   });
 
@@ -192,7 +176,7 @@ describe('ClaudeSdkService integration with mocked SDK', () => {
     expect(errorEvent).toBeDefined();
     expect((errorEvent?.data as any)?.code).toBe('CLAUDE_AUTH_EXPIRED');
     expect((errorEvent?.data as any)?.reauthRequired).toBe(true);
-    // Native profile (no baseUrl/token) → native remediation, not "Claude Direct".
+    // A native profile always gets the native remediation, not "Claude Direct".
     expect((errorEvent?.data as any)?.message).toMatch(/claude auth login/i);
     expect((errorEvent?.data as any)?.message).not.toMatch(/Claude Direct/i);
     expect(events.some((e) => e.type === 'agent_end')).toBe(true);
@@ -203,33 +187,6 @@ describe('ClaudeSdkService integration with mocked SDK', () => {
     const errorEntry = lines.map((l) => JSON.parse(l)).find((e) => e.type === 'error');
     expect(errorEntry?.code).toBe('CLAUDE_AUTH_EXPIRED');
     expect(errorEntry?.reauthRequired).toBe(true);
-  });
-
-  it('uses a token-refresh remediation message for token-backed (Z.ai) profiles', async () => {
-    const { sessionId } = await svc.createSession(
-      join(tmpDir, 'cwd-glm-auth'), 'sonnet', undefined, 'test-glm-profile',
-    );
-
-    mockQuery.mockImplementation(() => {
-      // eslint-disable-next-line require-yield -- intentional: throws before yielding
-      return (async function* () {
-        throw new Error('API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"Invalid token"}}');
-      })();
-    });
-
-    const events: any[] = [];
-    await new Promise<void>((resolve) => {
-      svc.sendPrompt(sessionId, 'test', (e) => events.push(e), () => resolve()).catch(() => resolve());
-    });
-
-    const errorEvent = events.find((e) => e.type === 'error');
-    const message = (errorEvent?.data as any)?.message as string;
-    expect((errorEvent?.data as any)?.code).toBe('CLAUDE_AUTH_EXPIRED');
-    expect(message).toMatch(/Z\.ai/);
-    expect(message).toMatch(/GLM 5\.2/);
-    expect(message).toMatch(/TEST_GLM_TOKEN/);
-    expect(message).toMatch(/refresh/i);
-    expect(message).not.toMatch(/claude auth login/i);
   });
 
   it('enforces maxConcurrent limit', async () => {
@@ -249,7 +206,7 @@ describe('ClaudeSdkService integration with mocked SDK', () => {
 
     mockQuery.mockImplementation(() => {
       return (async function* () {
-        yield { type: 'system', subtype: 'init', model: 'glm-5.2', session_id: 'x', apiKeySource: 'none' };
+        yield { type: 'system', subtype: 'init', model: 'claude-sonnet-5', session_id: 'x', apiKeySource: 'none' };
         // Never yield result — stays "active"
         await firstDone;
       })();

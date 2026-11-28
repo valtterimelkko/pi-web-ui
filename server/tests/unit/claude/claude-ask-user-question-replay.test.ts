@@ -110,7 +110,7 @@ describe('AskUserQuestion persistence + replay', () => {
       const { sessionId, claudeSessionId } = await svc.createSession(join(tmpDir, 'cwd'), 'sonnet', undefined, 'sdk-profile');
 
       mockQuery.mockReturnValue((async function* () {
-        yield { type: 'system', subtype: 'init', model: 'glm-5.2', session_id: claudeSessionId, tools: ['AskUserQuestion'], apiKeySource: 'none' };
+        yield { type: 'system', subtype: 'init', model: 'claude-sonnet-5', session_id: claudeSessionId, tools: ['AskUserQuestion'], apiKeySource: 'none' };
         yield {
           type: 'assistant',
           message: { id: 'msg1', content: [{ type: 'tool_use', id: 'tu_9', name: 'AskUserQuestion', input: { questions: QUESTIONS } }] },

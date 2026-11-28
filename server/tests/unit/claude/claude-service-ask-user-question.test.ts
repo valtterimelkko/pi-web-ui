@@ -82,7 +82,7 @@ describe('ClaudeService AskUserQuestion delegation', () => {
     mockQuery.mockImplementation((arg: any) => {
       captured = arg.options;
       return makeAsyncGenerator([
-        { type: 'system', subtype: 'init', model: 'glm-5.2', session_id: 'x', apiKeySource: 'none' },
+        { type: 'system', subtype: 'init', model: 'claude-sonnet-5', session_id: 'x', apiKeySource: 'none' },
         { type: 'assistant', message: { id: 'm', content: [{ type: 'text', text: 'ok' }] } },
         { type: 'result', subtype: 'success', is_error: false, result: 'Done', usage: { input_tokens: 1, output_tokens: 1 } },
       ])();

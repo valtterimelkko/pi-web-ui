@@ -80,7 +80,9 @@ export function createModelsRoutes(deps: ModelsRoutesDeps) {
         if (await claudeService.isAvailable()) {
           // Contract 1.46.0: only the Claude Agent SDK backend may execute via
           // the Internal API, so advertise SDK profiles only, and a bare alias
-          // only when it resolves to a native (non-provider) SDK profile.
+          // only when it resolves to an SDK profile for that model. Contract
+          // 1.72.0: GLM/Z.ai Claude profiles are retired — every Claude entry is
+          // provider `anthropic`.
           const sdkProfiles = claudeService.getProfiles().filter((profile) => profile.backend === 'sdk-subscription');
           const aliasModels: ModelInfo[] = [
             {
@@ -89,7 +91,7 @@ export function createModelsRoutes(deps: ModelsRoutesDeps) {
               displayName: 'Claude Sonnet 5.5',
               provider: 'anthropic',
               reasoning: true,
-              thinkingLevels: claudeThinkingLevels('sonnet', 'anthropic'),
+              thinkingLevels: claudeThinkingLevels('sonnet'),
             },
             {
               id: 'opus',
@@ -97,7 +99,7 @@ export function createModelsRoutes(deps: ModelsRoutesDeps) {
               displayName: 'Claude Opus 5.5',
               provider: 'anthropic',
               reasoning: true,
-              thinkingLevels: claudeThinkingLevels('opus', 'anthropic'),
+              thinkingLevels: claudeThinkingLevels('opus'),
             },
             {
               id: 'haiku',
@@ -105,7 +107,7 @@ export function createModelsRoutes(deps: ModelsRoutesDeps) {
               displayName: 'Claude Haiku 5.5',
               provider: 'anthropic',
               reasoning: true,
-              thinkingLevels: claudeThinkingLevels('haiku', 'anthropic'),
+              thinkingLevels: claudeThinkingLevels('haiku'),
             },
             {
               id: 'fable',
@@ -113,23 +115,22 @@ export function createModelsRoutes(deps: ModelsRoutesDeps) {
               displayName: 'Claude Fable 5.2',
               provider: 'anthropic',
               reasoning: true,
-              thinkingLevels: claudeThinkingLevels('fable', 'anthropic'),
+              thinkingLevels: claudeThinkingLevels('fable'),
             },
           ];
           result.claude = aliasModels.filter((alias) =>
-            sdkProfiles.some((profile) => !profile.baseUrl && profile.model === alias.id));
+            sdkProfiles.some((profile) => profile.model === alias.id));
 
           // Profile-backed entries with `profile:<id>` IDs so callers can
           // select a specific SDK profile.
           for (const profile of sdkProfiles) {
-            const provider = profile.baseUrl?.includes('z.ai') ? 'zai' : 'anthropic';
             const profileModel: ModelInfo = {
               id: `profile:${profile.id}`,
               selector: `profile:${profile.id}`,
               displayName: profile.label,
-              provider,
+              provider: 'anthropic',
               reasoning: true,
-              thinkingLevels: claudeThinkingLevels(profile.model, provider),
+              thinkingLevels: claudeThinkingLevels(profile.model),
               backend: profile.backend,
               claudeModel: profile.model,
               maxConcurrent: profile.maxConcurrent,

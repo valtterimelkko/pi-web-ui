@@ -1,7 +1,7 @@
 /**
  * Transient Claude failure detection + retry backoff.
  *
- * Anthropic's endpoints (and z.ai for GLM) occasionally return transient
+ * Anthropic's endpoints occasionally return transient
  * capacity/network failures — "model is temporarily unavailable", 429/503/529
  * overload, gateway timeouts, socket resets. These are NOT permanent: a bounded
  * retry with exponential backoff usually recovers within seconds.

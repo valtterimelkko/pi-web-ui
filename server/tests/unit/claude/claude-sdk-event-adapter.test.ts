@@ -17,7 +17,7 @@ describe('ClaudeSdkEventAdapter', () => {
       {
         type: 'system',
         subtype: 'init',
-        model: 'glm-5.2[1m]',
+        model: 'claude-sonnet-5',
         session_id: 'native-uuid',
         tools: ['Bash', 'Read', 'Write'],
         cwd: '/tmp/test',
@@ -28,7 +28,7 @@ describe('ClaudeSdkEventAdapter', () => {
     );
     expect(events).toHaveLength(1);
     expect(events[0].type).toBe('session_init');
-    expect((events[0].data as Record<string, unknown>).model).toBe('glm-5.2[1m]');
+    expect((events[0].data as Record<string, unknown>).model).toBe('claude-sonnet-5');
     expect((events[0].data as Record<string, unknown>).sessionId).toBe('native-uuid');
     expect((events[0].data as Record<string, unknown>).apiKeySource).toBe('none');
   });
@@ -50,7 +50,7 @@ describe('ClaudeSdkEventAdapter', () => {
         type: 'assistant',
         message: {
           id: 'msg_001',
-          model: 'glm-5.2',
+          model: 'claude-sonnet-5',
           content: [{ type: 'text', text: 'Hello world' }],
         },
         session_id: 'native-uuid',

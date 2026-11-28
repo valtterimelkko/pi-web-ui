@@ -35,9 +35,9 @@ describe('GET /api/models?sdkType=claude', () => {
     app.use('/api/models', modelsRouter);
   });
 
-  it('surfaces base Claude aliases plus profile-backed entries', async () => {
+  it('surfaces base Claude aliases plus profile-backed entries, every one under provider anthropic', async () => {
     getClaudeProfilesMock.mockReturnValue([
-      { id: 'glm52-claude-sdk', label: 'GLM 5.3 — Claude SDK', baseUrl: 'https://api.z.ai/api/anthropic', backend: 'sdk-subscription', model: 'sonnet' },
+      { id: 'claude-sonnet-sdk-subscription', label: 'Claude Sonnet — SDK subscription', baseUrl: 'https://api.z.ai/api/anthropic', backend: 'sdk-subscription', model: 'sonnet' },
       { id: 'claude-opus-cli-direct', label: 'Claude Opus — CLI direct', baseUrl: undefined, backend: 'cli-direct', model: 'opus' },
     ]);
 
@@ -48,14 +48,17 @@ describe('GET /api/models?sdkType=claude', () => {
     expect(ids).toContain('opus');
     expect(ids).toContain('haiku');
     expect(ids).toContain('fable');
-    expect(ids).toContain('profile:glm52-claude-sdk');
+    expect(ids).toContain('profile:claude-sonnet-sdk-subscription');
     expect(ids).toContain('profile:claude-opus-cli-direct');
 
-    const glm = res.body.models.find((m: { id: string }) => m.id === 'profile:glm52-claude-sdk');
-    expect(glm.provider).toBe('zai');
-    expect(glm.displayName).toBe('GLM 5.3 — Claude SDK');
-    expect(glm.backend).toBe('sdk-subscription');
-    expect(glm.claudeModel).toBe('sonnet');
+    // GLM/Z.ai Claude profiles are retired: the browser model list never groups
+    // a Claude entry under another provider, whatever the profile object carries.
+    for (const m of res.body.models) expect(m.provider, m.id).toBe('anthropic');
+
+    const sonnet = res.body.models.find((m: { id: string }) => m.id === 'profile:claude-sonnet-sdk-subscription');
+    expect(sonnet.displayName).toBe('Claude Sonnet — SDK subscription');
+    expect(sonnet.backend).toBe('sdk-subscription');
+    expect(sonnet.claudeModel).toBe('sonnet');
 
     const native = res.body.models.find((m: { id: string }) => m.id === 'profile:claude-opus-cli-direct');
     expect(native.provider).toBe('anthropic');

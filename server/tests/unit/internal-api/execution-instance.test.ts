@@ -3,7 +3,7 @@ import { resolveExecutionInstanceId } from '../../../src/internal-api/execution-
 
 describe('resolveExecutionInstanceId', () => {
   it('uses the configured Claude profile id when one is present', () => {
-    expect(resolveExecutionInstanceId({ sdkType: 'claude', claudeProfileId: 'glm52-claude-sdk' })).toBe('glm52-claude-sdk');
+    expect(resolveExecutionInstanceId({ sdkType: 'claude', claudeProfileId: 'claude-sonnet-sdk-subscription' })).toBe('claude-sonnet-sdk-subscription');
   });
 
   it('uses a stable Claude default when no profile id is recorded', () => {

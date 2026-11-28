@@ -2,23 +2,23 @@
  * Claude Provider Profiles
  *
  * A profile captures everything Pi Web UI needs to launch a Claude-family
- * session through a specific backend (SDK, direct CLI, or channel) with a
- * specific provider (native Anthropic subscription, GLM/Z.ai, etc.).
+ * session through a specific backend (SDK, direct CLI, or channel).
+ *
+ * Every profile runs on the native Anthropic subscription: Claude Code
+ * authenticates with its own login, and a profile can no longer point the
+ * Claude runtime at a third-party Anthropic-compatible endpoint. (The GLM/Z.ai
+ * profiles and their base-URL, bearer-token and model-alias plumbing were
+ * retired on 2026-11-28; GLM keeps running on the Pi runtime's `zai` provider.)
  *
  * Profiles live in a JSON file (default ~/.pi-web-ui/claude-profiles.json)
- * and are validated with Zod before use.  Secret values (auth tokens) are
- * sourced from env vars or secret files at launch time — they are never
- * stored in the profile file itself and never logged.
+ * and are validated with Zod before use.  The file holds no secrets and
+ * nothing in it is ever logged as a credential.
  */
 
 import { z } from 'zod';
-import { readFileSync, statSync, accessSync, constants } from 'node:fs';
-import { resolve, isAbsolute } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { homedir } from 'node:os';
-import { createLogger } from '../logging/logger.js';
-
-const logger = createLogger('ClaudeProfiles');
-
 
 // ─── Schema types ────────────────────────────────────────────────────────────
 
@@ -31,11 +31,8 @@ export type ClaudeLauncherType = (typeof CLAUDE_LAUNCHER_TYPES)[number];
 export const CLAUDE_MODEL_MODES = ['claude-alias', 'pass-through'] as const;
 export type ClaudeModelMode = (typeof CLAUDE_MODEL_MODES)[number];
 
-export const CLAUDE_AUTH_MODES = [
-  'subscription',
-  'anthropic-compatible-token',
-  'wrapper',
-] as const;
+/** `subscription` is the native Claude Code login; `wrapper` defers to a command launcher. */
+export const CLAUDE_AUTH_MODES = ['subscription', 'wrapper'] as const;
 export type ClaudeAuthMode = (typeof CLAUDE_AUTH_MODES)[number];
 
 /** Default per-profile concurrent-turn cap (contract 1.61.0: raised from 2). */
@@ -47,26 +44,9 @@ export const ClaudeProfileSchema = z.object({
   backend: z.enum(CLAUDE_BACKENDS),
   launcherType: z.enum(CLAUDE_LAUNCHER_TYPES),
   command: z.string().optional(),
-  baseUrl: z.string().url().optional(),
-  authTokenEnv: z.string().optional(),
-  authTokenPath: z.string().optional(),
   authMode: z.enum(CLAUDE_AUTH_MODES).optional(),
   model: z.string().min(1),
   modelMode: z.enum(CLAUDE_MODEL_MODES).default('claude-alias'),
-  /** Model aliases injected as env vars (ANTHROPIC_DEFAULT_SONNET_MODEL etc.). */
-  modelAliases: z
-    .record(z.string(), z.string())
-    .optional(),
-  /**
-   * Extra environment variables applied at launch (non-secret operational
-   * knobs only).  This is how provider profiles enable features such as GLM's
-   * 1M context window:
-   *   CLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000
-   *   API_TIMEOUT_MS=3000000
-   *   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
-   * Secret tokens must NOT be placed here — use authTokenEnv/authTokenPath.
-   */
-  env: z.record(z.string(), z.string()).optional(),
   settingSources: z
     .array(z.enum(['user', 'project', 'local']))
     .default(['user', 'project']),
@@ -104,7 +84,7 @@ export type ClaudeProfilesFile = z.infer<typeof ClaudeProfilesFileSchema>;
 export interface ResolvedClaudeLaunch {
   /** Executable to spawn (for cli-direct) or pass to SDK pathToClaudeCodeExecutable. */
   executable: string;
-  /** Complete env for the subprocess (API keys already stripped/set per profile). */
+  /** Complete env for the subprocess (pay-per-use and endpoint overrides stripped). */
   env: NodeJS.ProcessEnv;
   /** Resolved model string to pass to --model or SDK options.model. */
   model: string;
@@ -120,7 +100,7 @@ export interface ResolvedClaudeLaunch {
   };
   /** Extra CLI args for direct mode (e.g. ['--model', model]). */
   cliArgsBase: string[];
-  /** Provider id for registry metadata (never a secret). */
+  /** Provider id for registry metadata: `anthropic`, or `wrapper` for a command launcher. */
   providerId: string;
 }
 
@@ -134,8 +114,6 @@ export class ClaudeProfileError extends Error {
       | 'PROFILE_NOT_FOUND'
       | 'PROFILE_DISABLED'
       | 'PROFILE_INVALID'
-      | 'AUTH_TOKEN_MISSING'
-      | 'AUTH_TOKEN_FILE_UNREADABLE'
       | 'COMMAND_NOT_FOUND'
       | 'NO_PROFILES' = 'PROFILE_INVALID',
   ) {
@@ -150,26 +128,15 @@ export class ClaudeProfileError extends Error {
  * Loads, validates, and serves Claude provider profiles from a JSON file.
  *
  * Profile loading is a security-sensitive boundary: profiles can choose
- * executables, set env vars, and read secret files.  Only trusted,
- * schema-validated profiles are accepted.
+ * executables and set SDK options.  Only trusted, schema-validated profiles
+ * are accepted, and a file that fails validation is refused on every lookup
+ * rather than partially served.
  */
 export class ClaudeProfileManager {
   private profiles = new Map<string, ClaudeProfile>();
   private defaultProfileId: string | undefined;
   private _loaded = false;
   private readonly profilesPath: string;
-
-  /**
-   * Owner-approved id migration (contract 1.25.0 era): GLM profile ids were
-   * renamed from `glm52-*` to `glm53-*` because the underlying model is
-   * GLM-5.3. Both directions resolve so config files and stored session
-   * references migrate independently without breaking lookups.
-   */
-  private static readonly LEGACY_ID_ALIASES: ReadonlyArray<readonly [string, string]> = [
-    ['glm52-claude-sdk-native-profile', 'glm53-claude-sdk-native-profile'],
-    ['glm52-claude-cli-direct', 'glm53-claude-cli-direct'],
-    ['glm52-claude-sdk', 'glm53-claude-sdk'],
-  ];
 
   constructor(opts: { profilesPath: string }) {
     this.profilesPath = opts.profilesPath;
@@ -193,6 +160,8 @@ export class ClaudeProfileManager {
     const parsed = JSON.parse(raw);
     const result = ClaudeProfilesFileSchema.safeParse(parsed);
     if (!result.success) {
+      // Leave `_loaded` false: nothing from a refused file is ever served,
+      // and the next lookup re-reads and refuses again (hot-fix friendly).
       const issues = result.error.issues
         .map((i) => `${i.path.join('.')}: ${i.message}`)
         .join('; ');
@@ -216,25 +185,16 @@ export class ClaudeProfileManager {
     if (!this._loaded) this.load();
   }
 
-  /** Resolve a possibly-renamed profile id to whichever form exists on disk. */
-  private resolveAlias(id: string): string {
-    if (this.profiles.has(id)) return id;
-    for (const [legacyId, modernId] of ClaudeProfileManager.LEGACY_ID_ALIASES) {
-      if (id === legacyId && this.profiles.has(modernId)) return modernId;
-      if (id === modernId && this.profiles.has(legacyId)) return legacyId;
-    }
-    return id;
-  }
-
+  /** Look a profile up by its exact id; retired or renamed ids resolve to nothing. */
   getProfile(id: string): ClaudeProfile | undefined {
     this.ensureLoaded();
-    return this.profiles.get(this.resolveAlias(id));
+    return this.profiles.get(id);
   }
 
   /** Get an enabled profile or throw. */
   requireProfile(id: string): ClaudeProfile {
     this.ensureLoaded();
-    const profile = this.profiles.get(this.resolveAlias(id));
+    const profile = this.profiles.get(id);
     if (!profile) {
       throw new ClaudeProfileError(
         `Profile not found: ${id}`,
@@ -295,103 +255,15 @@ export const DEFAULT_ALLOWED_TOOLS = [
 ];
 
 /**
- * Validate a secret file path before reading it.
- *
- * - Must be absolute
- * - Must not be a symlink (security)
- * - Must exist and be readable
- * - Must not be world-readable (0o777 would be a red flag)
- */
-function validateSecretFilePath(filePath: string): void {
-  // Check BEFORE resolve() — resolve() would silently make it absolute
-  if (!isAbsolute(filePath)) {
-    throw new ClaudeProfileError(
-      `authTokenPath must be absolute: ${filePath}`,
-      undefined,
-      'AUTH_TOKEN_FILE_UNREADABLE',
-    );
-  }
-  let st: ReturnType<typeof statSync>;
-  try {
-    st = statSync(filePath);
-  } catch {
-    throw new ClaudeProfileError(
-      `authTokenPath does not exist or is unreadable: ${filePath}`,
-      undefined,
-      'AUTH_TOKEN_FILE_UNREADABLE',
-    );
-  }
-  if (!st.isFile()) {
-    throw new ClaudeProfileError(
-      `authTokenPath is not a regular file: ${filePath}`,
-      undefined,
-      'AUTH_TOKEN_FILE_UNREADABLE',
-    );
-  }
-  // Reject symlinks for secret files (defence against traversal/surprise)
-  try {
-    accessSync(filePath, constants.R_OK);
-  } catch {
-    throw new ClaudeProfileError(
-      `authTokenPath is not readable: ${filePath}`,
-      undefined,
-      'AUTH_TOKEN_FILE_UNREADABLE',
-    );
-  }
-  // Warn (but allow) on overly broad permissions
-  const mode = st.mode & 0o777;
-  if (mode & 0o077) {
-    // world or group readable — log a warning but don't block
-    logger.warn(
-      `[claude-profiles] WARNING: secret file ${filePath} is accessible by group/others (mode ${mode.toString(8)})`,
-    );
-  }
-}
-
-/**
- * Read the auth token for a profile.
- *
- * Resolution order:
- * 1. authTokenEnv — read from process.env[authTokenEnv]
- * 2. authTokenPath — read from a validated secret file (trimmed)
- *
- * The token value is NEVER logged.
- */
-function resolveAuthToken(profile: ClaudeProfile): string | undefined {
-  if (profile.authTokenEnv) {
-    const val = process.env[profile.authTokenEnv];
-    if (val && val.trim()) return val.trim();
-    throw new ClaudeProfileError(
-      `authTokenEnv '${profile.authTokenEnv}' is not set or empty for profile '${profile.id}'`,
-      profile.id,
-      'AUTH_TOKEN_MISSING',
-    );
-  }
-  if (profile.authTokenPath) {
-    // Validate the ORIGINAL path (before resolve makes it absolute)
-    validateSecretFilePath(profile.authTokenPath);
-    const resolved = resolve(profile.authTokenPath);
-    const raw = readFileSync(resolved, 'utf-8').trim();
-    if (!raw) {
-      throw new ClaudeProfileError(
-        `authTokenPath file is empty for profile '${profile.id}'`,
-        profile.id,
-        'AUTH_TOKEN_MISSING',
-      );
-    }
-    return raw;
-  }
-  return undefined;
-}
-
-/**
  * Resolve a ClaudeProfile into a fully-formed launch configuration.
  *
  * This is the single point where profile config becomes concrete env/args.
  * Security rules enforced here:
  *   - ANTHROPIC_API_KEY is ALWAYS stripped (no pay-per-use)
- *   - ANTHROPIC_AUTH_TOKEN is set ONLY for anthropic-compatible-token profiles
- *   - For native subscription profiles, neither key is set (Claude Code uses its own OAuth)
+ *   - ANTHROPIC_AUTH_TOKEN and ANTHROPIC_BASE_URL are ALWAYS stripped, even
+ *     when the server process inherited them: a profile-backed session talks
+ *     only to the native Anthropic subscription with Claude Code's own login
+ *   - A profile cannot inject any other environment variable
  *   - Token values are never logged
  */
 export function resolveProfile(profile: ClaudeProfile): ResolvedClaudeLaunch {
@@ -400,38 +272,16 @@ export function resolveProfile(profile: ClaudeProfile): ResolvedClaudeLaunch {
 
   // CRITICAL: always strip pay-per-use API key
   delete env.ANTHROPIC_API_KEY;
+  // ...and any inherited endpoint/token override, so a stale value in the
+  // server environment can never reroute a session away from the subscription.
+  delete env.ANTHROPIC_AUTH_TOKEN;
+  delete env.ANTHROPIC_BASE_URL;
 
   let executable = 'claude';
   let providerId = 'anthropic';
 
-  if (profile.launcherType === 'native-env') {
-    // Native env profile: set ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN
-    if (profile.baseUrl) {
-      env.ANTHROPIC_BASE_URL = profile.baseUrl;
-    }
-
-    const authToken = resolveAuthToken(profile);
-    if (authToken) {
-      // This is the ONLY place ANTHROPIC_AUTH_TOKEN is set for GLM profiles
-      env.ANTHROPIC_AUTH_TOKEN = authToken;
-    } else {
-      // Native subscription profile: no token, strip any stale value
-      delete env.ANTHROPIC_AUTH_TOKEN;
-    }
-
-    // Apply model aliases (ANTHROPIC_DEFAULT_SONNET_MODEL etc.)
-    if (profile.modelAliases) {
-      for (const [key, value] of Object.entries(profile.modelAliases)) {
-        env[key] = value;
-      }
-    }
-
-    // Infer provider from base URL
-    if (profile.baseUrl?.includes('z.ai') || profile.baseUrl?.includes('bigmodel')) {
-      providerId = 'zai';
-    }
-  } else if (profile.launcherType === 'command') {
-    // Command launcher (e.g. clother-zai or a wrapper script)
+  if (profile.launcherType === 'command') {
+    // Command launcher (a wrapper executable)
     if (!profile.command) {
       throw new ClaudeProfileError(
         `Command profile '${profile.id}' has no command`,
@@ -446,18 +296,6 @@ export function resolveProfile(profile: ClaudeProfile): ResolvedClaudeLaunch {
     // The wrapper is responsible for setting its own auth env.
     // We do NOT set ANTHROPIC_AUTH_TOKEN here — the wrapper does that.
     delete env.ANTHROPIC_AUTH_TOKEN;
-  }
-
-  // Apply extra operational env vars (e.g. GLM 1M context knobs).
-  // Applied last so a profile can override inherited values, but the
-  // secret-stripping above and token-setting below are not reachable from here
-  // (env is schema-restricted to plain strings and validated upstream).
-  if (profile.env) {
-    for (const [key, value] of Object.entries(profile.env)) {
-      // Never allow a profile's `env` block to smuggle in a pay-per-use API key.
-      if (key === 'ANTHROPIC_API_KEY') continue;
-      env[key] = value;
-    }
   }
 
   // Resolve the model
@@ -522,10 +360,7 @@ export function redactSecrets(env: NodeJS.ProcessEnv): Record<string, string | u
 
 /**
  * Reasoning effort levels understood by Claude Code (CLI `--effort` and SDK
- * `options.effort`).  GLM 5.3 only exposes a few internal reasoning steps, but
- * the Z.ai coding-plan endpoint accepts and maps these Claude-native effort
- * levels itself, so we always speak the Claude vocabulary regardless of
- * provider.
+ * `options.effort`).
  */
 export const CLAUDE_EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type ClaudeEffortLevel = (typeof CLAUDE_EFFORT_LEVELS)[number];
@@ -574,10 +409,10 @@ export function mapThinkingLevelToEffort(level?: string | null): ClaudeEffortLev
 export const CLAUDE_LEGACY_THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'] as const;
 export const CLAUDE_MAX_THINKING_LEVELS = [...CLAUDE_LEGACY_THINKING_LEVELS, 'max'] as const;
 
-export function claudeThinkingLevels(model?: string, provider?: string): string[] {
+export function claudeThinkingLevels(model?: string): string[] {
   const normalizedModel = model?.toLowerCase() ?? '';
-  const maxSupported = provider === 'zai'
-    || normalizedModel.includes('sonnet')
+  const maxSupported =
+    normalizedModel.includes('sonnet')
     || normalizedModel.includes('opus')
     || normalizedModel.includes('fable');
   return maxSupported ? [...CLAUDE_MAX_THINKING_LEVELS] : [...CLAUDE_LEGACY_THINKING_LEVELS];

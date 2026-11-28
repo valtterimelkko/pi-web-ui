@@ -44,7 +44,6 @@ import {
   CLAUDE_AUTH_EXPIRED_CODE,
   isClaudeAuthError,
   buildReauthMessage,
-  reauthContextFromProfile,
 } from './claude-auth-errors.js';
 import { createLogger } from '../logging/logger.js';
 import { applySessionIdentityEnv, sessionIdentityFromEntry, type SessionEnvIdentity } from '../session-env-identity.js';
@@ -357,7 +356,7 @@ export class ClaudeSdkService {
     try { onEvent(agentStart); } catch { /* non-fatal */ }
 
     // ── Execute with bounded transient-failure retries ──────────────────────
-    // Anthropic/z.ai occasionally return transient capacity failures (model
+    // Anthropic occasionally returns transient capacity failures (model
     // "temporarily unavailable", overload, gateway/socket errors) or a silent
     // empty result (a result message with no content and zero tokens). We retry
     // those a bounded number of times with exponential backoff, but ONLY while
@@ -545,12 +544,12 @@ export class ClaudeSdkService {
         // Surface as a real, persisted error.
         if (state) state.hasHistory = true; // partial history counts
 
-        // Distinguish auth-expiry from other failures so the client can show a
-        // profile-aware "re-authenticate" affordance (native: `claude auth
-        // login`; provider profile: refresh token). See `claude-auth-errors.ts`.
+        // Distinguish auth-expiry from other failures so the client can show
+        // a "re-authenticate" affordance (`claude auth login`). See
+        // `claude-auth-errors.ts`.
         const authExpired = isClaudeAuthError(failMessage);
         const clientMessage = authExpired
-          ? buildReauthMessage(reauthContextFromProfile(profile))
+          ? buildReauthMessage()
           : failMessage;
         const errorCode = authExpired ? CLAUDE_AUTH_EXPIRED_CODE : undefined;
 
@@ -866,8 +865,7 @@ export class ClaudeSdkService {
   }): Options {
     const { resolved, cwd, model, thinkingLevel, claudeSessionId, isFollowUp, abortController, sessionId, onEvent, sessionIdentity } = opts;
 
-    // Map the Web UI thinking level to a Claude effort level. Applies to both
-    // native Claude and GLM (Z.ai maps Claude-native effort levels itself).
+    // Map the Web UI thinking level to a Claude effort level.
     const effort = mapThinkingLevelToEffort(thinkingLevel);
 
     // Always resolve the system claude binary to an absolute path.

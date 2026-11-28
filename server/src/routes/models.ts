@@ -81,25 +81,25 @@ router.get('/', async (req: Request, res: Response) => {
         thinkingLevels: string[];
       };
       const models: ClaudeModelEntry[] = [
-        { id: 'sonnet', displayName: 'Claude Sonnet', provider: 'anthropic', thinkingLevels: claudeThinkingLevels('sonnet', 'anthropic') },
-        { id: 'opus', displayName: 'Claude Opus', provider: 'anthropic', thinkingLevels: claudeThinkingLevels('opus', 'anthropic') },
-        { id: 'haiku', displayName: 'Claude Haiku', provider: 'anthropic', thinkingLevels: claudeThinkingLevels('haiku', 'anthropic') },
-        { id: 'fable', displayName: 'Claude Fable', provider: 'anthropic', thinkingLevels: claudeThinkingLevels('fable', 'anthropic') },
+        { id: 'sonnet', displayName: 'Claude Sonnet', provider: 'anthropic', thinkingLevels: claudeThinkingLevels('sonnet') },
+        { id: 'opus', displayName: 'Claude Opus', provider: 'anthropic', thinkingLevels: claudeThinkingLevels('opus') },
+        { id: 'haiku', displayName: 'Claude Haiku', provider: 'anthropic', thinkingLevels: claudeThinkingLevels('haiku') },
+        { id: 'fable', displayName: 'Claude Fable', provider: 'anthropic', thinkingLevels: claudeThinkingLevels('fable') },
       ];
 
       // When provider profiles are enabled, surface each enabled profile as a
-      // selectable `profile:<id>` model entry. The `provider`/`backend`/
-      // `claudeModel` fields let the browser group them into the structured
-      // provider → backend → model selector.
+      // selectable `profile:<id>` model entry. The `backend`/`claudeModel`
+      // fields let the browser group them into the structured backend → model
+      // selector. Every Claude entry is provider `anthropic` (contract 1.72.0:
+      // GLM/Z.ai Claude profiles are retired).
       for (const profile of getClaudeProfiles()) {
-        const provider = profile.baseUrl?.includes('z.ai') ? 'zai' : 'anthropic';
         models.push({
           id: `profile:${profile.id}`,
           displayName: profile.label,
-          provider,
+          provider: 'anthropic',
           backend: profile.backend,
           claudeModel: profile.model,
-          thinkingLevels: claudeThinkingLevels(profile.model, provider),
+          thinkingLevels: claudeThinkingLevels(profile.model),
         });
       }
 

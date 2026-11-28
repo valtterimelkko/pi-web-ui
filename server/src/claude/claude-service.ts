@@ -28,7 +28,6 @@ import {
   CLAUDE_AUTH_EXPIRED_CODE,
   isClaudeAuthError,
   buildReauthMessage,
-  reauthContextFromProfile,
 } from './claude-auth-errors.js';
 import { createLogger } from '../logging/logger.js';
 import { ClaudeBackendNotAllowedError, type ClaudeExecutionBackend } from './claude-backend-policy.js';
@@ -282,10 +281,10 @@ export class ClaudeService {
     //
     // Resolution order:
     //   1. An explicit profileId always wins.
-    //   2. A bare Claude alias (sonnet/opus/haiku/fable) resolves to a *native
-    //      Claude* profile for that model — never the (possibly GLM) default
-    //      profile. This prevents the footgun where picking "Claude Sonnet"
-    //      silently ran GLM because a GLM default profile was configured.
+    //   2. A bare Claude alias (sonnet/opus/haiku/fable) resolves to the Claude
+    //      SDK profile for that model — never the configured default profile.
+    //      This keeps a bare "Claude Sonnet" selection on the SDK backend even
+    //      when the default profile is another backend.
     //   3. Otherwise fall back to the configured default profile.
     let profile: ClaudeProfile | undefined;
     let effectiveProfileId = profileId;
@@ -351,7 +350,7 @@ export class ClaudeService {
         cwd,
         claudeProfileId: profile.id,
         claudeProfileBackend: 'sdk-subscription',
-        claudeProviderId: profile.baseUrl?.includes('z.ai') ? 'zai' : 'anthropic',
+        claudeProviderId: 'anthropic',
       });
       return { sessionId: result.sessionId, claudeSessionId: result.claudeSessionId };
     }
@@ -365,7 +364,7 @@ export class ClaudeService {
         model: profile.model ?? model,
         claudeProfileId: profile.id,
         claudeProfileBackend: 'channel',
-        claudeProviderId: profile.baseUrl?.includes('z.ai') ? 'zai' : 'anthropic',
+        claudeProviderId: 'anthropic',
       });
       return result;
     }
@@ -391,7 +390,7 @@ export class ClaudeService {
       status: 'idle',
       claudeProfileId: profile?.id,
       claudeProfileBackend: profile ? 'cli-direct' : undefined,
-      claudeProviderId: profile?.baseUrl?.includes('z.ai') ? 'zai' : (profile ? 'anthropic' : undefined),
+      claudeProviderId: profile ? 'anthropic' : undefined,
     });
 
     return { sessionId, claudeSessionId };
@@ -566,11 +565,11 @@ export class ClaudeService {
           this.sessionsWithHistory.add(sessionId);
         } else {
           // Distinguish auth-expiry from other failures so the client can show
-          // a profile-aware "re-authenticate" affordance (native: `claude auth
-          // login`; provider profile: refresh token). See `claude-auth-errors.ts`.
+          // a "re-authenticate" affordance (`claude auth login`). See
+          // `claude-auth-errors.ts`.
           const authExpired = isClaudeAuthError(error.message);
           const clientMessage = authExpired
-            ? buildReauthMessage(reauthContextFromProfile(directProfile))
+            ? buildReauthMessage()
             : error.message;
           const errorCode = authExpired ? CLAUDE_AUTH_EXPIRED_CODE : undefined;
           // Tagging the error lets connection.ts recognise it as already
@@ -752,15 +751,15 @@ export class ClaudeService {
   }
 
   /**
-   * Find an enabled native-Claude SDK profile (Anthropic subscription, not a
-   * provider profile like GLM) whose model matches `model`. Used to resolve a
-   * bare Claude alias to native Claude rather than the default profile.
+   * Find an enabled Claude SDK profile (Anthropic subscription) whose model
+   * matches `model`. Used to resolve a bare Claude alias to the SDK backend
+   * rather than the default profile.
    * Returns undefined if none matches (caller falls back to legacy direct).
    */
   private findNativeClaudeProfileId(model: string): string | undefined {
     if (!this.profileManager) return undefined;
     const isNative = (p: ClaudeProfile) =>
-      !p.baseUrl && p.backend === 'sdk-subscription' && p.model === model;
+      p.backend === 'sdk-subscription' && p.model === model;
     return this.profileManager.listEnabledProfiles().find(isNative)?.id;
   }
 

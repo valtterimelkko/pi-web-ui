@@ -251,13 +251,13 @@ describe('createCapabilitiesRoutes', () => {
     });
   });
 
-  it('exposes claudeModel on every claudeProfiles entry so the documented selection predicate is satisfiable (contract 1.25.0)', async () => {
+  it('exposes claudeModel on every claudeProfiles entry so the documented selection predicate is satisfiable (contract 1.25.0), always under provider anthropic (1.72.0)', async () => {
     const routes = createCapabilitiesRoutes({
       claudeService: {
         isAvailable: vi.fn().mockResolvedValue(true),
         getBackendMode: vi.fn().mockResolvedValue('sdk'),
         getProfiles: vi.fn().mockReturnValue([
-          { id: 'glm53-claude-sdk-native-profile', label: 'GLM 5.3 \u2014 Claude SDK', backend: 'sdk-subscription', launcherType: 'native-env', model: 'sonnet', enabled: true, baseUrl: 'https://api.z.ai/api/anthropic' },
+          { id: 'claude-opus-sdk-subscription', label: 'Claude Opus \u2014 SDK', backend: 'sdk-subscription', launcherType: 'native-env', model: 'opus', enabled: true, baseUrl: 'https://api.z.ai/api/anthropic' },
           { id: 'claude-sonnet-sdk-subscription', label: 'Claude Sonnet \u2014 SDK subscription', backend: 'sdk-subscription', launcherType: 'native-env', model: 'sonnet', enabled: true },
         ]),
       } as any,
@@ -268,10 +268,13 @@ describe('createCapabilitiesRoutes', () => {
     await routes.handleGetCapabilities(createMockReq(), res);
     const body = JSON.parse(res.body);
     expect(body.claudeProfiles).toHaveLength(2);
-    for (const profile of body.claudeProfiles) {
-      expect(profile.claudeModel).toBe('sonnet');
-      expect(profile.model).toBe('sonnet');
-    }
+    const byModel = new Map(body.claudeProfiles.map((p: any) => [p.id, p]));
+    expect(byModel.get('claude-opus-sdk-subscription').claudeModel).toBe('opus');
+    expect(byModel.get('claude-opus-sdk-subscription').model).toBe('opus');
+    expect(byModel.get('claude-sonnet-sdk-subscription').claudeModel).toBe('sonnet');
+    expect(byModel.get('claude-sonnet-sdk-subscription').model).toBe('sonnet');
+    // GLM/Z.ai Claude profiles are retired: a profile never advertises another provider.
+    for (const profile of body.claudeProfiles) expect(profile.provider).toBe('anthropic');
   });
 
   it('publishes the full Command Code model projection alongside effort evidence', async () => {

@@ -41,7 +41,7 @@ export interface ClaudeProcessOptions {
   resolvedLaunch?: ResolvedClaudeLaunch;
   /**
    * Reasoning effort level (Claude `--effort`), e.g. 'low'|'medium'|'high'|
-   * 'xhigh'|'max'. When set, forwarded to the CLI. Z.ai maps these for GLM.
+   * 'xhigh'|'max'. When set, forwarded to the CLI.
    */
   effort?: string;
   /** Contract 1.47.0: Pi Web UI session identity exported to the subprocess env. */

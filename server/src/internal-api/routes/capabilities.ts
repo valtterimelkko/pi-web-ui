@@ -367,7 +367,9 @@ export function createCapabilitiesRoutes(deps: CapabilitiesRoutesDeps) {
         // Contract 1.25.0: the documented selection predicate reads `claudeModel`.
         // Emit it alongside `model` so both discovery surfaces agree.
         claudeModel: p.model,
-        provider: p.baseUrl?.includes('z.ai') ? 'zai' : 'anthropic',
+        // Contract 1.72.0: GLM/Z.ai Claude profiles are retired; a Claude
+        // profile is always served by the native Anthropic subscription.
+        provider: 'anthropic',
         enabled: p.enabled,
       }));
     }

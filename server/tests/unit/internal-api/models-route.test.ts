@@ -492,13 +492,6 @@ describe('createModelsRoutes — handleListModels', () => {
             backend: 'sdk-subscription',
             model: 'haiku',
           },
-          {
-            id: 'glm-sonnet',
-            label: 'GLM Sonnet',
-            backend: 'sdk-subscription',
-            model: 'sonnet',
-            baseUrl: 'https://api.z.ai/api/anthropic',
-          },
         ]),
       } as any,
       opencodeService: { isAvailable: vi.fn().mockResolvedValue(false) } as any,
@@ -523,19 +516,18 @@ describe('createModelsRoutes — handleListModels', () => {
     });
     expect(models.find((model: any) => model.id === 'profile:native-sonnet').thinkingLevels).toContain('max');
     expect(models.find((model: any) => model.id === 'profile:native-haiku').thinkingLevels).not.toContain('max');
-    expect(models.find((model: any) => model.id === 'profile:glm-sonnet').thinkingLevels).toContain('max');
   });
 });
 
 describe('createModelsRoutes — Claude SDK-only policy (contract 1.46.0)', () => {
-  it('lists only SDK-backed Claude profiles and only aliases that resolve to a native SDK profile', async () => {
+  it('lists only SDK-backed Claude profiles and only aliases that resolve to an SDK profile; every Claude entry is provider anthropic (contract 1.72.0)', async () => {
     const routes = createModelsRoutes({
       piService: { getAvailableModels: vi.fn().mockResolvedValue([]) } as any,
       claudeService: {
         isAvailable: vi.fn().mockResolvedValue(true),
         getProfiles: vi.fn().mockReturnValue([
           { id: 'sonnet-sdk', label: 'Sonnet SDK', backend: 'sdk-subscription', model: 'sonnet' },
-          { id: 'glm-opus-sdk', label: 'GLM SDK', backend: 'sdk-subscription', model: 'opus', baseUrl: 'https://api.z.ai/api/anthropic' },
+          { id: 'opus-sdk', label: 'Opus SDK', backend: 'sdk-subscription', model: 'opus' },
           { id: 'sonnet-direct', label: 'Sonnet direct', backend: 'cli-direct', model: 'sonnet' },
           { id: 'haiku-direct', label: 'Haiku direct', backend: 'cli-direct', model: 'haiku' },
           { id: 'opus-channel', label: 'Opus channel', backend: 'channel', model: 'opus' },
@@ -548,8 +540,12 @@ describe('createModelsRoutes — Claude SDK-only policy (contract 1.46.0)', () =
 
     await routes.handleListModels(createMockReq(undefined, 'GET', '/api/v1/models?runtime=claude'), res);
 
-    const ids = JSON.parse(res.body).models.claude.map((model: any) => model.id);
-    expect(ids).toEqual(['sonnet', 'profile:sonnet-sdk', 'profile:glm-opus-sdk']);
+    const claude = JSON.parse(res.body).models.claude;
+    const ids = claude.map((model: any) => model.id);
+    expect(ids).toEqual(['sonnet', 'opus', 'profile:sonnet-sdk', 'profile:opus-sdk']);
+    // GLM/Z.ai Claude profiles are retired (contract 1.72.0): a Claude entry is
+    // never advertised under any other provider, whatever the profile object carries.
+    for (const model of claude) expect(model.provider, model.id).toBe('anthropic');
   });
 });
 
@@ -719,7 +715,7 @@ describe('createModelsRoutes — selector field (contract 1.26.0, round-2 defect
       claudeService: {
         isAvailable: vi.fn().mockResolvedValue(true),
         getProfiles: vi.fn(() => [
-          { id: 'glm53-claude-sdk-native-profile', label: 'GLM 5.3 SDK', model: 'glm-5.3', backend: 'sdk-subscription', baseUrl: 'https://z.ai/api', maxConcurrent: 3 },
+          { id: 'claude-opus-sdk-subscription', label: 'Opus SDK', model: 'opus', backend: 'sdk-subscription', maxConcurrent: 3 },
           { id: 'claude-sonnet-sdk-subscription', label: 'Sonnet SDK', model: 'sonnet', backend: 'sdk-subscription', maxConcurrent: 8 },
         ]),
       } as any,
@@ -754,8 +750,9 @@ describe('createModelsRoutes — selector field (contract 1.26.0, round-2 defect
     const models = JSON.parse(res.body).models;
     expect(models.pi[0].selector).toBe('zai/glm-5.3');
     expect(models.claude.find((m: any) => m.id === 'sonnet').selector).toBe('sonnet');
-    const profileEntry = models.claude.find((m: any) => m.id.startsWith('profile:'));
-    expect(profileEntry.selector).toBe('profile:glm53-claude-sdk-native-profile');
+    const profileEntry = models.claude.find((m: any) => m.id === 'profile:claude-opus-sdk-subscription');
+    expect(profileEntry.selector).toBe('profile:claude-opus-sdk-subscription');
+    expect(profileEntry.provider).toBe('anthropic');
     // Contract 1.61.0: each profile entry advertises its concurrency cap.
     expect(profileEntry.maxConcurrent).toBe(3);
     expect(models.claude.find((m: any) => m.id === 'profile:claude-sonnet-sdk-subscription').maxConcurrent).toBe(8);

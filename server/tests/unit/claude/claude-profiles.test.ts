@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { writeFileSync, mkdirSync, rmSync, writeFileSync as fsWrite } from 'node:fs';
+import { writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -9,6 +9,9 @@ import {
   ClaudeProfileError,
   resolveProfile,
   mapThinkingLevelToEffort,
+  claudeThinkingLevels,
+  CLAUDE_LEGACY_THINKING_LEVELS,
+  CLAUDE_MAX_THINKING_LEVELS,
   redactSecrets,
   DEFAULT_ALLOWED_TOOLS,
   defaultProfilesPath,
@@ -23,26 +26,6 @@ function makeTmpDir(): string {
   return dir;
 }
 
-function glmNativeEnvProfile(): ClaudeProfile {
-  return ClaudeProfileSchema.parse({
-    id: 'glm52-claude-sdk',
-    label: 'GLM 5.2 via Claude SDK',
-    backend: 'sdk-subscription',
-    launcherType: 'native-env',
-    baseUrl: 'https://api.z.ai/api/anthropic',
-    authTokenEnv: 'GLM_CODING_PLAN_TOKEN',
-    authMode: 'anthropic-compatible-token',
-    model: 'sonnet',
-    modelMode: 'claude-alias',
-    modelAliases: {
-      ANTHROPIC_DEFAULT_SONNET_MODEL: 'glm-5.2[1m]',
-      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'glm-4.7',
-    },
-    permissionMode: 'dontAsk',
-    skills: 'all',
-  });
-}
-
 function nativeClaudeProfile(): ClaudeProfile {
   return ClaudeProfileSchema.parse({
     id: 'claude-sonnet-sdk',
@@ -55,27 +38,58 @@ function nativeClaudeProfile(): ClaudeProfile {
   });
 }
 
+function commandWrapperProfile(): ClaudeProfile {
+  return ClaudeProfileSchema.parse({
+    id: 'cmd-wrapper',
+    label: 'Wrapper',
+    backend: 'cli-direct',
+    launcherType: 'command',
+    command: '/usr/local/bin/my-claude-wrapper',
+    model: 'sonnet',
+  });
+}
+
+/**
+ * The shape GLM-through-Claude profiles had before they were retired
+ * (owner decision, 2026-11-28): a Z.ai base URL, a bearer token from the
+ * environment and Claude model aliases remapped onto GLM models. It must not
+ * load any more — a profile carrying these fields is refused, never silently
+ * relabelled as a native Claude profile.
+ */
+function retiredTokenBackedProfile(): Record<string, unknown> {
+  return {
+    id: 'glm53-claude-sdk-native-profile',
+    label: 'GLM 5.3 — Claude SDK',
+    backend: 'sdk-subscription',
+    launcherType: 'native-env',
+    baseUrl: 'https://api.z.ai/api/anthropic',
+    authTokenEnv: 'GLM_CODING_PLAN_TOKEN',
+    authMode: 'anthropic-compatible-token',
+    model: 'sonnet',
+    modelAliases: {
+      ANTHROPIC_DEFAULT_SONNET_MODEL: 'glm-5.3[1m]',
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'glm-4.7',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'glm-5.3[1m]',
+    },
+    env: {
+      API_TIMEOUT_MS: '3000000',
+      CLAUDE_CODE_AUTO_COMPACT_WINDOW: '1000000',
+    },
+  };
+}
+
 // ─── Schema tests ─────────────────────────────────────────────────────────────
 
 describe('ClaudeProfileSchema', () => {
-  it('parses a valid native-env GLM profile', () => {
-    const profile = glmNativeEnvProfile();
-    expect(profile.id).toBe('glm52-claude-sdk');
-    expect(profile.backend).toBe('sdk-subscription');
-    expect(profile.launcherType).toBe('native-env');
-    expect(profile.modelMode).toBe('claude-alias');
-    expect(profile.settingSources).toEqual(['user', 'project']);
-    expect(profile.permissionMode).toBe('dontAsk');
-    expect(profile.maxConcurrent).toBe(8);
-    expect(profile.enabled).toBe(true);
-  });
-
   it('parses a native Claude subscription profile with defaults', () => {
     const profile = nativeClaudeProfile();
     expect(profile.authMode).toBe('subscription');
     expect(profile.model).toBe('sonnet');
     expect(profile.modelMode).toBe('claude-alias');
+    expect(profile.settingSources).toEqual(['user', 'project']);
     expect(profile.permissionMode).toBe('dontAsk');
+    expect(profile.maxConcurrent).toBe(8);
+    expect(profile.enabled).toBe(true);
   });
 
   it('rejects an invalid backend', () => {
@@ -84,18 +98,6 @@ describe('ClaudeProfileSchema', () => {
       label: 'Bad',
       backend: 'invalid',
       launcherType: 'native-env',
-      model: 'sonnet',
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it('rejects an invalid baseUrl', () => {
-    const result = ClaudeProfileSchema.safeParse({
-      id: 'bad',
-      label: 'Bad',
-      backend: 'sdk-subscription',
-      launcherType: 'native-env',
-      baseUrl: 'not-a-url',
       model: 'sonnet',
     });
     expect(result.success).toBe(false);
@@ -124,6 +126,34 @@ describe('ClaudeProfileSchema', () => {
       expect(profile.skills).toEqual(skills);
     }
   });
+
+  it('rejects the retired token-backed auth mode', () => {
+    const result = ClaudeProfileSchema.safeParse({
+      id: 'token-backed',
+      label: 'Token backed',
+      backend: 'sdk-subscription',
+      launcherType: 'native-env',
+      authMode: 'anthropic-compatible-token',
+      model: 'sonnet',
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('drops the retired provider fields (no base URL, token source, model aliases or env block)', () => {
+    const parsed = ClaudeProfileSchema.parse({
+      ...nativeClaudeProfile(),
+      baseUrl: 'https://api.example.invalid/anthropic',
+      authTokenEnv: 'SOME_PROVIDER_TOKEN',
+      authTokenPath: '/run/secrets/some-provider-token',
+      modelAliases: { ANTHROPIC_DEFAULT_SONNET_MODEL: 'some-model[1m]' },
+      env: { API_TIMEOUT_MS: '3000000' },
+    }) as unknown as Record<string, unknown>;
+    expect(parsed.baseUrl).toBeUndefined();
+    expect(parsed.authTokenEnv).toBeUndefined();
+    expect(parsed.authTokenPath).toBeUndefined();
+    expect(parsed.modelAliases).toBeUndefined();
+    expect(parsed.env).toBeUndefined();
+  });
 });
 
 // ─── Profile file schema ──────────────────────────────────────────────────────
@@ -131,11 +161,11 @@ describe('ClaudeProfileSchema', () => {
 describe('ClaudeProfilesFileSchema', () => {
   it('parses a file with profiles and defaultProfileId', () => {
     const result = ClaudeProfilesFileSchema.parse({
-      profiles: [glmNativeEnvProfile(), nativeClaudeProfile()],
-      defaultProfileId: 'glm52-claude-sdk',
+      profiles: [nativeClaudeProfile(), commandWrapperProfile()],
+      defaultProfileId: 'claude-sonnet-sdk',
     });
     expect(result.profiles).toHaveLength(2);
-    expect(result.defaultProfileId).toBe('glm52-claude-sdk');
+    expect(result.defaultProfileId).toBe('claude-sonnet-sdk');
   });
 });
 
@@ -158,60 +188,63 @@ describe('ClaudeProfileManager', () => {
     writeFileSync(
       profilesPath,
       JSON.stringify({
-        profiles: [glmNativeEnvProfile(), nativeClaudeProfile()],
-        defaultProfileId: 'glm52-claude-sdk',
+        profiles: [nativeClaudeProfile(), commandWrapperProfile()],
+        defaultProfileId: 'claude-sonnet-sdk',
       }),
     );
     const mgr = new ClaudeProfileManager({ profilesPath });
     mgr.load();
     expect(mgr.hasProfiles).toBe(true);
-    expect(mgr.getProfile('glm52-claude-sdk')?.label).toBe('GLM 5.2 via Claude SDK');
-    expect(mgr.getDefaultProfileId()).toBe('glm52-claude-sdk');
+    expect(mgr.getProfile('claude-sonnet-sdk')?.label).toBe('Claude Sonnet via SDK subscription');
+    expect(mgr.getDefaultProfileId()).toBe('claude-sonnet-sdk');
   });
 
-  it('resolves the glm52→glm53 renamed ids in both directions (owner-approved 1.25.0 rename)', () => {
-    // Config stored under NEW id; a consumer still asking for the LEGACY id resolves.
+  it('does not resolve the retired GLM profile ids under any spelling', () => {
+    writeFileSync(
+      profilesPath,
+      JSON.stringify({ profiles: [nativeClaudeProfile()], defaultProfileId: 'claude-sonnet-sdk' }),
+    );
+    const mgr = new ClaudeProfileManager({ profilesPath });
+    mgr.load();
+    for (const retired of [
+      'glm53-claude-sdk-native-profile',
+      'glm52-claude-sdk-native-profile',
+      'glm53-claude-cli-direct',
+      'glm52-claude-sdk',
+    ]) {
+      expect(mgr.getProfile(retired)).toBeUndefined();
+      expect(() => mgr.requireProfile(retired)).toThrow(/Profile not found/);
+    }
+  });
+
+  it('refuses a config that still carries a token-backed profile instead of relabelling it', () => {
     writeFileSync(
       profilesPath,
       JSON.stringify({
-        profiles: [{ ...glmNativeEnvProfile(), id: 'glm53-claude-sdk-native-profile', label: 'GLM 5.3 — Claude SDK' }],
+        profiles: [retiredTokenBackedProfile(), nativeClaudeProfile()],
         defaultProfileId: 'glm53-claude-sdk-native-profile',
       }),
     );
     const mgr = new ClaudeProfileManager({ profilesPath });
-    mgr.load();
-    expect(mgr.getProfile('glm52-claude-sdk-native-profile')?.id).toBe('glm53-claude-sdk-native-profile');
-    expect(mgr.requireProfile('glm52-claude-sdk-native-profile').id).toBe('glm53-claude-sdk-native-profile');
-    // And vice versa: config still stored under the LEGACY id (pre-migration)
-    // also serves requests using the modern name.
-    writeFileSync(
-      profilesPath,
-      JSON.stringify({
-        profiles: [glmNativeEnvProfile()],
-        defaultProfileId: 'glm52-claude-sdk',
-      }),
-    );
-    const mgr2 = new ClaudeProfileManager({ profilesPath });
-    mgr2.load();
-    expect(mgr2.getProfile('glm53-claude-sdk')?.id).toBe('glm52-claude-sdk');
-    expect(mgr2.requireProfile('glm53-claude-sdk').id).toBe('glm52-claude-sdk');
-    // Production-shaped ids: glm52-claude-sdk-native-profile ↔ glm53-…-native-profile
-    writeFileSync(
-      profilesPath,
-      JSON.stringify({
-        profiles: [{ ...glmNativeEnvProfile(), id: 'glm53-claude-sdk-native-profile' }],
-        defaultProfileId: 'glm53-claude-sdk-native-profile',
-      }),
-    );
-    const mgr3 = new ClaudeProfileManager({ profilesPath });
-    mgr3.load();
-    expect(mgr3.requireProfile('glm52-claude-sdk-native-profile').id).toBe('glm53-claude-sdk-native-profile');
+    let thrown: unknown;
+    try {
+      mgr.load();
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(ClaudeProfileError);
+    expect((thrown as ClaudeProfileError).code).toBe('PROFILE_INVALID');
+    expect((thrown as Error).message).toMatch(/profiles\.0\.authMode/);
+    // Nothing half-loaded: the refused file is never served, so every later
+    // profile lookup keeps refusing rather than falling back to something else.
+    expect(() => mgr.listEnabledProfiles()).toThrow(ClaudeProfileError);
+    expect(() => mgr.getProfile('claude-sonnet-sdk')).toThrow(ClaudeProfileError);
   });
 
   it('does not alias unrelated unknown ids (still PROFILE_NOT_FOUND)', () => {
     writeFileSync(
       profilesPath,
-      JSON.stringify({ profiles: [glmNativeEnvProfile()], defaultProfileId: 'glm52-claude-sdk' }),
+      JSON.stringify({ profiles: [nativeClaudeProfile()], defaultProfileId: 'claude-sonnet-sdk' }),
     );
     const mgr = new ClaudeProfileManager({ profilesPath });
     mgr.load();
@@ -239,7 +272,7 @@ describe('ClaudeProfileManager', () => {
   });
 
   it('requireProfile throws on disabled profile', () => {
-    const p = glmNativeEnvProfile();
+    const p = nativeClaudeProfile();
     p.enabled = false;
     writeFileSync(profilesPath, JSON.stringify({ profiles: [p] }));
     const mgr = new ClaudeProfileManager({ profilesPath });
@@ -248,15 +281,15 @@ describe('ClaudeProfileManager', () => {
   });
 
   it('listEnabledProfiles filters out disabled profiles', () => {
-    const p1 = glmNativeEnvProfile();
-    const p2 = nativeClaudeProfile();
+    const p1 = nativeClaudeProfile();
+    const p2 = commandWrapperProfile();
     p2.enabled = false;
     writeFileSync(profilesPath, JSON.stringify({ profiles: [p1, p2] }));
     const mgr = new ClaudeProfileManager({ profilesPath });
     mgr.load();
     const enabled = mgr.listEnabledProfiles();
     expect(enabled).toHaveLength(1);
-    expect(enabled[0].id).toBe('glm52-claude-sdk');
+    expect(enabled[0].id).toBe('claude-sonnet-sdk');
   });
 
   it('lazy-loads on first access', () => {
@@ -283,95 +316,47 @@ describe('resolveProfile', () => {
     Object.assign(process.env, origEnv);
   });
 
-  it('sets ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN for GLM native-env profile', () => {
-    process.env.GLM_CODING_PLAN_TOKEN = 'test-token-12345';
-    delete process.env.ANTHROPIC_API_KEY;
-    const resolved = resolveProfile(glmNativeEnvProfile());
-    expect(resolved.env.ANTHROPIC_BASE_URL).toBe('https://api.z.ai/api/anthropic');
-    expect(resolved.env.ANTHROPIC_AUTH_TOKEN).toBe('test-token-12345');
-    expect(resolved.providerId).toBe('zai');
-  });
-
-  it('applies model aliases as env vars', () => {
-    process.env.GLM_CODING_PLAN_TOKEN = 'test-token';
-    delete process.env.ANTHROPIC_API_KEY;
-    const resolved = resolveProfile(glmNativeEnvProfile());
-    expect(resolved.env.ANTHROPIC_DEFAULT_SONNET_MODEL).toBe('glm-5.2[1m]');
-    expect(resolved.env.ANTHROPIC_DEFAULT_HAIKU_MODEL).toBe('glm-4.7');
-  });
-
   it('ALWAYS strips ANTHROPIC_API_KEY even if set in process.env', () => {
-    process.env.GLM_CODING_PLAN_TOKEN = 'test-token';
     process.env.ANTHROPIC_API_KEY = 'should-be-stripped';
-    const resolved = resolveProfile(glmNativeEnvProfile());
+    const resolved = resolveProfile(nativeClaudeProfile());
     expect(resolved.env.ANTHROPIC_API_KEY).toBeUndefined();
   });
 
-  it('does NOT set ANTHROPIC_AUTH_TOKEN for native subscription profiles', () => {
+  it('never sets ANTHROPIC_BASE_URL or ANTHROPIC_AUTH_TOKEN, and strips stale inherited ones', () => {
     delete process.env.ANTHROPIC_API_KEY;
-    delete process.env.ANTHROPIC_AUTH_TOKEN;
+    process.env.ANTHROPIC_BASE_URL = 'https://stale.example.invalid/anthropic';
+    process.env.ANTHROPIC_AUTH_TOKEN = 'stale-token';
     const resolved = resolveProfile(nativeClaudeProfile());
+    expect(resolved.env.ANTHROPIC_BASE_URL).toBeUndefined();
     expect(resolved.env.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
     expect(resolved.env.ANTHROPIC_API_KEY).toBeUndefined();
     expect(resolved.providerId).toBe('anthropic');
   });
 
-  it('strips ANTHROPIC_AUTH_TOKEN for native subscription profiles', () => {
-    process.env.ANTHROPIC_AUTH_TOKEN = 'stale-token';
-    process.env.ANTHROPIC_API_KEY = 'stale-key';
+  it('never remaps the Claude model aliases', () => {
+    delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.ANTHROPIC_DEFAULT_SONNET_MODEL;
+    delete process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL;
+    delete process.env.ANTHROPIC_DEFAULT_OPUS_MODEL;
     const resolved = resolveProfile(nativeClaudeProfile());
-    expect(resolved.env.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
-    expect(resolved.env.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(resolved.env.ANTHROPIC_DEFAULT_SONNET_MODEL).toBeUndefined();
+    expect(resolved.env.ANTHROPIC_DEFAULT_HAIKU_MODEL).toBeUndefined();
+    expect(resolved.env.ANTHROPIC_DEFAULT_OPUS_MODEL).toBeUndefined();
+    expect(resolved.model).toBe('sonnet');
+    expect(resolved.modelMode).toBe('claude-alias');
   });
 
-  it('throws when authTokenEnv is not set', () => {
-    delete process.env.GLM_CODING_PLAN_TOKEN;
-    expect(() => resolveProfile(glmNativeEnvProfile())).toThrow(ClaudeProfileError);
-    expect(() => resolveProfile(glmNativeEnvProfile())).toThrow(/GLM_CODING_PLAN_TOKEN/);
-  });
-
-  it('reads token from authTokenPath file', () => {
-    const tmpDir = makeTmpDir();
-    const secretFile = join(tmpDir, 'glm-token');
-    fsWrite(secretFile, 'file-token-67890\n', { mode: 0o600 });
+  it('applies no profile env block (a profile cannot inject environment variables)', () => {
+    delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.API_TIMEOUT_MS;
+    delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
     const profile = ClaudeProfileSchema.parse({
-      id: 'glm-file',
-      label: 'GLM file token',
-      backend: 'sdk-subscription',
-      launcherType: 'native-env',
-      baseUrl: 'https://api.z.ai/api/anthropic',
-      authTokenPath: secretFile,
-      model: 'sonnet',
+      ...nativeClaudeProfile(),
+      env: { API_TIMEOUT_MS: '3000000', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '1000000' },
     });
     const resolved = resolveProfile(profile);
-    expect(resolved.env.ANTHROPIC_AUTH_TOKEN).toBe('file-token-67890');
-    rmSync(tmpDir, { recursive: true, force: true });
-  });
-
-  it('throws when authTokenPath file does not exist', () => {
-    const profile = ClaudeProfileSchema.parse({
-      id: 'glm-missing',
-      label: 'GLM missing file',
-      backend: 'sdk-subscription',
-      launcherType: 'native-env',
-      baseUrl: 'https://api.z.ai/api/anthropic',
-      authTokenPath: '/nonexistent/path/token',
-      model: 'sonnet',
-    });
-    expect(() => resolveProfile(profile)).toThrow(ClaudeProfileError);
-  });
-
-  it('throws when authTokenPath is relative', () => {
-    const profile = ClaudeProfileSchema.parse({
-      id: 'glm-rel',
-      label: 'GLM relative path',
-      backend: 'sdk-subscription',
-      launcherType: 'native-env',
-      baseUrl: 'https://api.z.ai/api/anthropic',
-      authTokenPath: 'relative/token',
-      model: 'sonnet',
-    });
-    expect(() => resolveProfile(profile)).toThrow(/absolute/);
+    expect(resolved.env.API_TIMEOUT_MS).toBeUndefined();
+    expect(resolved.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBeUndefined();
   });
 
   it('throws when command profile has no command', () => {
@@ -386,23 +371,15 @@ describe('resolveProfile', () => {
   });
 
   it('uses command executable for command launcher type', () => {
-    const profile = ClaudeProfileSchema.parse({
-      id: 'cmd-wrapper',
-      label: 'Wrapper',
-      backend: 'cli-direct',
-      launcherType: 'command',
-      command: 'clother-zai',
-      model: 'sonnet',
-    });
-    const resolved = resolveProfile(profile);
-    expect(resolved.executable).toBe('clother-zai');
+    const resolved = resolveProfile(commandWrapperProfile());
+    expect(resolved.executable).toBe('/usr/local/bin/my-claude-wrapper');
+    expect(resolved.providerId).toBe('wrapper');
     expect(resolved.env.ANTHROPIC_API_KEY).toBeUndefined();
   });
 
   it('passes through sdkOptions correctly', () => {
-    process.env.GLM_CODING_PLAN_TOKEN = 'token';
     delete process.env.ANTHROPIC_API_KEY;
-    const resolved = resolveProfile(glmNativeEnvProfile());
+    const resolved = resolveProfile(nativeClaudeProfile());
     expect(resolved.sdkOptions.settingSources).toEqual(['user', 'project']);
     expect(resolved.sdkOptions.skills).toBe('all');
     expect(resolved.sdkOptions.permissionMode).toBe('dontAsk');
@@ -415,42 +392,10 @@ describe('resolveProfile', () => {
   });
 
   it('preserves PATH and HOME from process.env', () => {
-    process.env.GLM_CODING_PLAN_TOKEN = 'token';
     delete process.env.ANTHROPIC_API_KEY;
-    const resolved = resolveProfile(glmNativeEnvProfile());
+    const resolved = resolveProfile(nativeClaudeProfile());
     expect(resolved.env.PATH).toBe(process.env.PATH);
     expect(resolved.env.HOME).toBe(process.env.HOME);
-  });
-
-  it('applies the profile env block (GLM 1M context knobs)', () => {
-    process.env.GLM_CODING_PLAN_TOKEN = 'token';
-    delete process.env.ANTHROPIC_API_KEY;
-    const profile = ClaudeProfileSchema.parse({
-      ...glmNativeEnvProfile(),
-      env: {
-        API_TIMEOUT_MS: '3000000',
-        CLAUDE_CODE_AUTO_COMPACT_WINDOW: '1000000',
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-      },
-    });
-    const resolved = resolveProfile(profile);
-    expect(resolved.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('1000000');
-    expect(resolved.env.API_TIMEOUT_MS).toBe('3000000');
-    expect(resolved.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBe('1');
-    // The 1M model alias should still be present alongside the env block.
-    expect(resolved.env.ANTHROPIC_DEFAULT_SONNET_MODEL).toBe('glm-5.2[1m]');
-  });
-
-  it('never lets the env block smuggle in ANTHROPIC_API_KEY', () => {
-    process.env.GLM_CODING_PLAN_TOKEN = 'token';
-    delete process.env.ANTHROPIC_API_KEY;
-    const profile = ClaudeProfileSchema.parse({
-      ...glmNativeEnvProfile(),
-      env: { ANTHROPIC_API_KEY: 'sneaky-pay-per-use-key', API_TIMEOUT_MS: '3000000' },
-    });
-    const resolved = resolveProfile(profile);
-    expect(resolved.env.ANTHROPIC_API_KEY).toBeUndefined();
-    expect(resolved.env.API_TIMEOUT_MS).toBe('3000000');
   });
 });
 
@@ -478,6 +423,22 @@ describe('mapThinkingLevelToEffort', () => {
     expect(mapThinkingLevelToEffort(null)).toBeUndefined();
     expect(mapThinkingLevelToEffort('')).toBeUndefined();
     expect(mapThinkingLevelToEffort('bananas')).toBeUndefined();
+  });
+});
+
+// ─── Thinking-level advertisement ─────────────────────────────────────────────
+
+describe('claudeThinkingLevels', () => {
+  it('advertises max for the Claude models that support effort (by alias or resolved id)', () => {
+    for (const model of ['sonnet', 'opus', 'fable', 'claude-sonnet-5', 'profile:claude-opus-sdk-subscription']) {
+      expect(claudeThinkingLevels(model), model).toEqual([...CLAUDE_MAX_THINKING_LEVELS]);
+    }
+  });
+
+  it('keeps the legacy ceiling for Haiku, unknown and unlabelled models', () => {
+    for (const model of ['haiku', 'claude-haiku-5', 'some-other-model', undefined]) {
+      expect(claudeThinkingLevels(model), String(model)).toEqual([...CLAUDE_LEGACY_THINKING_LEVELS]);
+    }
   });
 });
 

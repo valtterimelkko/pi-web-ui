@@ -3,7 +3,6 @@ import {
   CLAUDE_AUTH_EXPIRED_CODE,
   isClaudeAuthError,
   buildReauthMessage,
-  reauthContextFromProfile,
   DEFAULT_REAUTH_MESSAGE,
 } from '../../../src/claude/claude-auth-errors.js';
 
@@ -42,61 +41,16 @@ describe('isClaudeAuthError', () => {
   });
 });
 
-describe('reauthContextFromProfile', () => {
-  it('returns native (not token-backed) when no profile is given', () => {
-    expect(reauthContextFromProfile(undefined)).toEqual({ tokenBacked: false });
-    expect(reauthContextFromProfile(null)).toEqual({ tokenBacked: false });
-  });
-
-  it('treats a profile with no baseUrl/token as native subscription', () => {
-    expect(
-      reauthContextFromProfile({ id: 'native', label: 'Native Claude' }),
-    ).toEqual({ tokenBacked: false });
-  });
-
-  it('treats a profile with a provider baseUrl + token env as token-backed', () => {
-    const ctx = reauthContextFromProfile({
-      id: 'glm52',
-      label: 'GLM 5.2',
-      baseUrl: 'https://api.z.ai/api/anthropic',
-      authTokenEnv: 'GLM_CODING_PLAN_TOKEN',
-    });
-    expect(ctx.tokenBacked).toBe(true);
-    expect(ctx.profileLabel).toBe('GLM 5.2');
-    expect(ctx.authTokenEnv).toBe('GLM_CODING_PLAN_TOKEN');
-    expect(ctx.providerLabel).toBe('Z.ai');
-  });
-
-  it('falls back to id when label is missing', () => {
-    const ctx = reauthContextFromProfile({ id: 'glm52', authTokenEnv: 'X' });
-    expect(ctx.profileLabel).toBe('glm52');
-  });
-});
-
 describe('buildReauthMessage', () => {
-  it('produces native-subscription remediation for native context', () => {
+  it('always produces the native-subscription remediation (every profile runs on the Claude login)', () => {
     const msg = buildReauthMessage();
     expect(msg).toMatch(/claude auth login/i);
     expect(msg).not.toMatch(/token/i);
+    expect(msg).not.toMatch(/Z\.ai|GLM/i);
   });
 
-  it('produces token-refresh remediation for token-backed context', () => {
-    const msg = buildReauthMessage({
-      tokenBacked: true,
-      profileLabel: 'GLM 5.2',
-      authTokenEnv: 'GLM_CODING_PLAN_TOKEN',
-      providerLabel: 'Z.ai',
-    });
-    expect(msg).toMatch(/Z\.ai/);
-    expect(msg).toMatch(/GLM 5\.2/);
-    expect(msg).toMatch(/GLM_CODING_PLAN_TOKEN/);
-    expect(msg).toMatch(/refresh/i);
-    expect(msg).not.toMatch(/claude auth login/i);
-  });
-
-  it('does not mention "Claude Direct" in any variant (legacy wording removed)', () => {
+  it('does not mention "Claude Direct" (legacy wording removed)', () => {
     expect(buildReauthMessage()).not.toMatch(/Claude Direct/i);
-    expect(buildReauthMessage({ tokenBacked: true, authTokenEnv: 'X' })).not.toMatch(/Claude Direct/i);
   });
 
   it('exports a stable error code and default fallback message', () => {

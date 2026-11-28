@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ClaudeProcessPool } from '../../../src/claude/claude-process-pool.js';
-import type { ResolvedClaudeLaunch } from '../../../src/claude/claude-profiles.js';
+import { ClaudeProfileSchema, resolveProfile, type ResolvedClaudeLaunch } from '../../../src/claude/claude-profiles.js';
 import { Readable } from 'node:stream';
 import { EventEmitter } from 'node:events';
 
@@ -24,7 +24,7 @@ vi.mock('node:child_process', async () => {
     ...actual,
     spawn: vi.fn(() => {
       return createFakeProc([
-        JSON.stringify({ type: 'system', subtype: 'init', model: 'glm-5.2[1m]', session_id: 'test-uuid', tools: ['Bash', 'Read'], cwd: '/tmp/test', permissionMode: 'dontAsk', apiKeySource: 'none' }),
+        JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-sonnet-5', session_id: 'test-uuid', tools: ['Bash', 'Read'], cwd: '/tmp/test', permissionMode: 'dontAsk', apiKeySource: 'none' }),
         JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'done', session_id: 'test-uuid', total_cost_usd: 0.01, usage: { input_tokens: 10, output_tokens: 5 } }),
       ]);
     }),
@@ -46,27 +46,25 @@ describe('ClaudeProcessPool profile-aware spawning', () => {
     pool = new ClaudeProcessPool(10, 0, vi.fn().mockResolvedValue(false));
   });
 
-  it('uses profile env when resolvedLaunch is provided', async () => {
-    const resolvedLaunch: ResolvedClaudeLaunch = {
-      executable: 'claude',
-      env: {
-        ...process.env,
-        ANTHROPIC_BASE_URL: 'https://api.z.ai/api/anthropic',
-        ANTHROPIC_AUTH_TOKEN: 'test-token',
-        ANTHROPIC_DEFAULT_SONNET_MODEL: 'glm-5.2[1m]',
-      },
-      model: 'sonnet',
-      modelMode: 'claude-alias',
+  it('spawns with the resolved profile launch: native endpoint only, profile allowedTools', async () => {
+    // A stale endpoint/token override in the pool's own environment must not
+    // reach the subprocess once a profile launch is resolved.
+    process.env.ANTHROPIC_BASE_URL = 'https://stale.example.invalid/anthropic';
+    process.env.ANTHROPIC_AUTH_TOKEN = 'stale-token';
+    const resolvedLaunch: ResolvedClaudeLaunch = resolveProfile(ClaudeProfileSchema.parse({
+      id: 'sonnet-sdk',
+      label: 'Sonnet SDK',
       backend: 'cli-direct',
-      sdkOptions: {
-        settingSources: ['user', 'project'],
-        skills: 'all',
-        permissionMode: 'dontAsk',
-        allowedTools: ['Read', 'Write', 'Skill'],
-      },
-      cliArgsBase: ['--model', 'sonnet'],
-      providerId: 'zai',
-    };
+      launcherType: 'native-env',
+      model: 'sonnet',
+      settingSources: ['user', 'project'],
+      skills: 'all',
+      permissionMode: 'dontAsk',
+      allowedTools: ['Read', 'Write', 'Skill'],
+    }));
+    delete process.env.ANTHROPIC_BASE_URL;
+    delete process.env.ANTHROPIC_AUTH_TOKEN;
+    expect(resolvedLaunch.providerId).toBe('anthropic');
 
     await pool.spawn(
       {
@@ -87,10 +85,11 @@ describe('ClaudeProcessPool profile-aware spawning', () => {
 
     // Should use the resolved absolute path
     expect(executable).toContain('claude');
-    // Env should have the GLM settings
-    expect(options.env.ANTHROPIC_BASE_URL).toBe('https://api.z.ai/api/anthropic');
-    expect(options.env.ANTHROPIC_AUTH_TOKEN).toBe('test-token');
-    expect(options.env.ANTHROPIC_DEFAULT_SONNET_MODEL).toBe('glm-5.2[1m]');
+    // The subprocess talks only to the native Anthropic subscription: no
+    // pay-per-use key, no inherited endpoint override, no bearer token.
+    expect(options.env.ANTHROPIC_BASE_URL).toBeUndefined();
+    expect(options.env.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
+    expect(options.env.ANTHROPIC_DEFAULT_SONNET_MODEL).toBeUndefined();
     // API key should NOT be present
     expect(options.env.ANTHROPIC_API_KEY).toBeUndefined();
     // Should use allowedTools from profile
