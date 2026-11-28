@@ -93,7 +93,7 @@ same host) needs no key.
 - [ ] Configure systemd or equivalent restart policy
 - [ ] Confirm Pi CLI / SDK availability
 - [ ] Confirm `claude` availability if using the Claude Code path
-- [ ] If using provider profiles: confirm `CLAUDE_PROFILES_ENABLED=true`, profile file exists, and auth token env vars are set (never commit token values)
+- [ ] If using Claude profiles: confirm `CLAUDE_PROFILES_ENABLED=true`, the profile file exists and is valid, and Claude Code is logged in (`claude auth login`) — profiles carry no token
 - [ ] Confirm Bun availability if using the channel-backed Claude path
 - [ ] Confirm `opencode` availability if using OpenCode
 - [ ] Confirm `agy` availability if using Antigravity
@@ -300,7 +300,7 @@ Operational concerns:
 - replay-store vs native-Claude session-file correlation
 - logs and subprocess/PTY cleanup
 - hook configuration in `~/.claude/settings.json` for the channel-backed path
-- profile config file readable and valid; auth token env vars set (never in the profile file itself) for the SDK/profile path
+- profile config file readable and valid for the SDK/profile path; Claude Code logged in (profiles carry no token)
 
 ### OpenCode
 
@@ -585,7 +585,7 @@ npm run build
 
 - verify `claude` is on PATH for the service user
 - verify auth state for the same user running the service
-- if using provider profiles: check startup logs for Zod validation errors and confirm `CLAUDE_PROFILES_ENABLED=true` and the profile file is readable
+- if using Claude profiles: check startup logs for Zod validation errors and confirm `CLAUDE_PROFILES_ENABLED=true` and the profile file is readable
 - if using the SDK backend: confirm `@anthropic-ai/claude-agent-sdk` is installed (`ls node_modules/@anthropic-ai/claude-agent-sdk`)
 - if channel-backed mode is enabled, verify Bun availability and `CLAUDE_CHANNEL_*` values
 - inspect `~/.claude/settings.json` if hooks appear to be missing or malformed
