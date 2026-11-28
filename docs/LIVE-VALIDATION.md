@@ -453,7 +453,7 @@ node scripts/live-validate-parent-child-e2e.mjs --port 3588
 
 ## Claude profile validation runner
 
-For validating Claude **provider profiles** (SDK backend, direct CLI backend, GLM/Z.ai provider routing, skills, concurrency), use the dedicated profile runner rather than `validate:live`:
+For validating Claude **provider profiles** (SDK backend, direct CLI backend, Claude model identity, skills and follow-up behaviour), use the dedicated profile runner rather than `validate:live`:
 
 ```bash
 # 1. Boot a throwaway validation server with profiles enabled
