@@ -182,3 +182,11 @@ export async function archiveSessionPathBeforeDelete(
   // Deleting a symlink or socket-like entry does not delete the linked session data.
   return true;
 }
+
+/** Credential-bearing file names that are never hardlinked into the session archive (which is backed up off-host).
+ *  Matches the exact names and their temp/rename copies (e.g. `auth.json.<pid>.<rand>.tmp`), case-insensitively. */
+const CREDENTIAL_BASENAMES = ['auth.json', 'models.json', 'credentials.json'];
+export function isCredentialFile(file: string): boolean {
+  const base = path.basename(file).toLowerCase();
+  return CREDENTIAL_BASENAMES.some((name) => base === name || base.startsWith(`${name}.`));
+}

@@ -33,7 +33,7 @@ import {
   describeCommandCodeReplayCoalesce,
 } from './command-code-replay-projection.js';
 import { CommandCodeEventJournal, type CommandCodeJournalStats, type CommandCodeReplayProjectionSnapshot } from './command-code-event-journal.js';
-import { archiveSessionPathBeforeDelete } from '../session-archive.js';
+import { archiveSessionPathBeforeDelete, isCredentialFile } from '../session-archive.js';
 import {
   CommandCodeProcessRunner,
   type CommandCodeProcessRunInput,
@@ -212,7 +212,7 @@ export class CommandCodeService {
     for (const invalidSessionId of this.store.listInvalidSessionIds()) {
       const nativeHome = path.join(this.config.nativeHomeDir, invalidSessionId);
       await archiveSessionPathBeforeDelete(nativeHome, {
-        excludeFile: (file) => ['auth.json', 'models.json', 'credentials.json'].includes(path.basename(file).toLowerCase()),
+        excludeFile: isCredentialFile,
       });
       await rm(nativeHome, { recursive: true, force: true }).catch(() => undefined);
     }
@@ -670,7 +670,7 @@ export class CommandCodeService {
       if (this.ownsProcessRunner) {
         const nativeHome = path.join(this.config.nativeHomeDir, sessionId);
         await archiveSessionPathBeforeDelete(nativeHome, {
-          excludeFile: (file) => ['auth.json', 'models.json', 'credentials.json'].includes(path.basename(file).toLowerCase()),
+          excludeFile: isCredentialFile,
         });
         await rm(nativeHome, { recursive: true, force: true }).catch(() => undefined);
       }

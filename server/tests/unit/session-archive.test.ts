@@ -136,3 +136,18 @@ describe('session archive before delete', () => {
     await expect(fs.stat(path.join(mirrorRoot, 'outside.jsonl'))).rejects.toThrow();
   });
 });
+
+describe('isCredentialFile (review finding 1: temp credential copies are never archived)', () => {
+  it('matches the credential names and their temp/rename copies, case-insensitively', async () => {
+    const { isCredentialFile } = await import('../../src/session-archive.js');
+    for (const name of ['auth.json', 'AUTH.JSON', 'models.json', 'credentials.json', 'auth.json.1234.ab12cd.tmp', 'models.json.tmp', '/x/home/.commandcode/auth.json.9.z.tmp']) {
+      expect(isCredentialFile(name)).toBe(true);
+    }
+  });
+  it('does not match transcripts or ordinary config', async () => {
+    const { isCredentialFile } = await import('../../src/session-archive.js');
+    for (const name of ['session.jsonl', 'settings.json', 'journal.jsonl', 'author.json', 'my-auth.json', 'AGENTS.md']) {
+      expect(isCredentialFile(name)).toBe(false);
+    }
+  });
+});
