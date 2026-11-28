@@ -66,9 +66,9 @@ describe('childCardOneLine', () => {
       label: 'child',
       runtime: 'claude',
       model: 'sonnet',
-      modelSelector: 'profile:glm',
+      modelSelector: 'profile:claude-sonnet-sdk-subscription',
     };
-    expect(childCardOneLine(card)).toBe('child · claude · profile:glm → sonnet · completed');
+    expect(childCardOneLine(card)).toBe('child · claude · profile:claude-sonnet-sdk-subscription → sonnet · completed');
   });
 
   it('renders a failed background subagent with agent name and error', () => {

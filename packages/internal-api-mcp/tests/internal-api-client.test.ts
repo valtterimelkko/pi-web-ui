@@ -134,12 +134,12 @@ describe('InternalApiClient', () => {
   it('percent-encodes query values and parses model data after a compatibility check', async () => {
     const api = await makeFakeApi(async (req, _body, res) => {
       if (req.url === '/api/v1/capabilities') return jsonResponse(res, 200, capabilities);
-      return jsonResponse(res, 200, { models: { claude: [{ id: 'profile:glm/5', displayName: 'GLM' }], commandcode: [{ id: 'secret' }] } });
+      return jsonResponse(res, 200, { models: { claude: [{ id: 'profile:claude/sonnet-sdk', displayName: 'Claude Sonnet' }], commandcode: [{ id: 'secret' }] } });
     });
     apis.push(api);
     const result = await new InternalApiClient(configFor(api)).listModels('claude');
 
-    expect(result.models.claude[0]?.id).toBe('profile:glm/5');
+    expect(result.models.claude[0]?.id).toBe('profile:claude/sonnet-sdk');
     expect(api.requests.map((request) => request.url)).toEqual(['/api/v1/capabilities', '/api/v1/models?runtime=claude']);
   });
 

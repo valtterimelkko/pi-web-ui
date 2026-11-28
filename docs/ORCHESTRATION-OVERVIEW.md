@@ -32,7 +32,7 @@ Everything above is the same call whichever harness answers it. Where harnesses 
 | Harness | How Pi Web UI drives it | Notes |
 |---|---|---|
 | **Pi Coding Agent** | Native SDK, in-process | The richest path. Also reaches many providers, including OpenRouter models and the `openai-codex` subscription provider (the way I use Codex models) |
-| **Claude Code** | Claude Agent SDK with provider profiles, direct `claude -p`, or a channel-backed session | Three backends on purpose. Provider profiles let the Claude Code harness run other models, such as GLM |
+| **Claude Code** | Claude Agent SDK with profiles, direct `claude -p`, or a channel-backed session | Three backends on purpose, all on the native Anthropic subscription |
 | **OpenCode** | `opencode serve`, HTTP and SSE | A supported integration surface; good for OpenCode and Z.AI setups |
 | **Antigravity** | `agy` stream-json, a persistent process per session | Gemini-style models. More wrapper-like, so more upkeep when upstream changes |
 | **Command Code** | One `cmd` subprocess per session, behind `COMMAND_CODE_ENABLED` | Off by default. See [`COMMAND-CODE-INTEGRATION.md`](./COMMAND-CODE-INTEGRATION.md) |
@@ -44,7 +44,7 @@ A parent can itself be any of these. In my own use the parent is usually Claude 
 This is a personal setup, so treat it as an example rather than a recommendation.
 
 - **A strong parent, cheap children.** A top-tier model plans, splits the work and judges the result. A great deal of the actual work goes to children on much cheaper or higher-quota models — DeepSeek V4.1 Flash and GLM 5.3 Flash are the ones I use most (at the time of writing, October 2026). I call them "children to a parent", and that is also the vocabulary the API uses.
-- **The harness is a per-task choice.** The same model can behave differently in different harnesses; GLM, for example, has worked better for me inside the Claude Code harness than in some others. With the layer in the middle, that is a one-line change to the route rather than a rewrite.
+- **The harness is a per-task choice.** The same model can behave differently in different harnesses. With the layer in the middle, moving a task to another runtime is a one-line change to the route rather than a rewrite.
 - **It changes the economics.** Spreading the work over cheaper, higher-quota children is a large part of why I could stay on a smaller Claude Code plan rather than the largest one.
 - **It is not a toy load.** Tracking my own agent use, I counted 1,116 sessions in 30 days (October 2026).
 - **Waves, not one giant prompt.** The parent splits work into non-overlapping pieces, gives each child bounded ownership of its files, waits without burning tokens, and does not accept a child's word for it: `verify` and the parent's own checks decide.

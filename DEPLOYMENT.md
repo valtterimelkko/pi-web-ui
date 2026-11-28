@@ -16,7 +16,7 @@ Operationally, this means deployment must consider:
 - the Node/Express server itself
 - Pi worker capacity and memory
 - availability of `claude` if the Claude Code path is needed
-- profile config and token env vars if you want provider-routed Claude sessions (e.g. GLM 5.3 / Z.ai)
+- profile config if you want profile-backed Claude sessions (every profile is the native Anthropic subscription)
 - availability of Bun if the channel-backed Claude path is enabled
 - availability of `opencode` if OpenCode is needed
 - availability of `agy` if Antigravity is needed
@@ -177,7 +177,6 @@ jobs. See [`docs/INTERNAL-API.md`](./docs/INTERNAL-API.md).
 
 This is the recommended current Claude deployment path. Use explicit profiles for:
 - native Claude subscription sessions through the SDK backend
-- GLM/Z.ai routing through the Claude Code harness
 - keeping direct CLI and channel-backed fallbacks available without changing the browser UX
 
 
@@ -362,7 +361,7 @@ secrets are not kept in it at all:
   With the repo-owned unit carrying `EnvironmentFile=<repo>/.env.production`, the
   drop-in's values win for any duplicate name. Secrets currently in this file
   include `JWT_SECRET`, `CSRF_SECRET`, `AUTH_PASSWORD`, `OPENCODE_SERVER_PASSWORD`,
-  `OPENAI_API_KEY`, `GLM_CODING_PLAN_TOKEN`, `TELEGRAM_BOT_TOKEN`, and
+  `OPENAI_API_KEY`, `TELEGRAM_BOT_TOKEN`, and
   `TALKER_API_KEY` (the voice talker's own key, kept separate from any other
   OpenRouter use).
 - **Dev env:** the old repo `.env` moved to `/root/.pi-web-ui/env.dev` (mode `600`).

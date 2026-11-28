@@ -301,7 +301,7 @@ for `LOG_LEVEL`, `DEBUG` namespaces, and `LOG_FORMAT=json`.
 ## 9. Self-notification from a terminal CLI harness
 
 The `agent_end` trigger above only fires for sessions the **web UI manages**.
-When you run a coding agent directly from the terminal (`claude` / `glm` / `pi`
+When you run a coding agent directly from the terminal (`claude` / `pi`
 / `opencode` / `agy`) — e.g. to work on this repo and restart production — that
 session is not observed by the web UI, so it will never trigger an `agent_end`
 notification on its own.
@@ -415,7 +415,7 @@ operator. The title is the one-line headline; the body is the detail.
 
 ### Works across all enabled harnesses
 
-`claude`, `glm`, `pi`, `opencode`, and `agy` each expose a Bash tool and
+`claude`, `pi`, `opencode`, and `agy` each expose a Bash tool and
 operate at the repo root, so the same script and the same activation prompt
 work for all of them — one mechanism, not five. Command Code sessions use the
 same notification path when `COMMAND_CODE_ENABLED` is on; opt-in for a Command
@@ -423,8 +423,6 @@ Code session is accepted only while the server-side Command Code service can
 resolve the session (server-spawned sessions recorded in the Pi Web UI session
 store). The legacy attested-shadow route and browser-policy check were removed
 in contract 1.20.0.
-(`glm` is just `claude` run with GLM/Z.ai env, so it shares Claude Code's Bash
-tool entirely.)
 
 ### Security
 

@@ -36,7 +36,7 @@ This doc centralizes that.
   - `server/src/claude/claude-sdk-service.ts`
   - `server/src/claude/claude-sdk-event-adapter.ts`
   - `server/src/claude/claude-profiles.ts`
-- **Strengths:** `canUseTool` permission callbacks, AbortController cancellation, structured SDK messages, profile-based provider switching (native Claude subscription, GLM/Z.ai, etc.)
+- **Strengths:** `canUseTool` permission callbacks, AbortController cancellation, structured SDK messages, profile-based backend and model selection on the native Claude subscription
 - **When to use:** when `CLAUDE_PROFILES_ENABLED=true` and the session's profile has `backend: 'sdk-subscription'`
 - **Main limitations:** requires `@anthropic-ai/claude-agent-sdk` dependency
 
@@ -174,16 +174,18 @@ See [`../DEPLOYMENT.md`](../DEPLOYMENT.md) for operational guidance.
 ## Provider Profiles
 
 When `CLAUDE_PROFILES_ENABLED=true`, Claude sessions can run through explicit
-provider profiles defined in `~/.pi-web-ui/claude-profiles.json`. Each profile
-specifies a backend (`sdk-subscription`, `cli-direct`, or `channel`), a launcher
-type (`native-env` or `command`), a model, and optional provider settings
-(base URL, auth token, model aliases, skills, tools).
+profiles defined in `~/.pi-web-ui/claude-profiles.json`. Each profile specifies
+a backend (`sdk-subscription`, `cli-direct`, or `channel`), a launcher type
+(`native-env` or `command`), a model, and optional skills/tools settings. Every
+profile runs on the native Anthropic subscription: the GLM/Z.ai profiles and
+their endpoint/token/model-alias fields were retired on 2026-11-28 (contract
+1.72.0), so a profile can no longer route Claude Code to another provider.
 
 **Key safety rules:**
 - `ANTHROPIC_API_KEY` is **always stripped** from the subprocess env (no pay-per-use)
-- Auth tokens are sourced from env vars (`authTokenEnv`) or validated secret files (`authTokenPath`) — never stored in the profile file itself
-- Token values are never logged, exposed through APIs, or written to artifacts
-- `authTokenPath` must be absolute, non-symlink, and readable
+- `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL` are always stripped too, even when inherited from the server environment
+- The profile file holds no credentials and no `env` block; Claude Code uses its own subscription login
+- Secret values are never logged, exposed through APIs, or written to artifacts
 
 **Profile-backed model entries** appear in `/api/v1/models` as `profile:<id>` and in
 the web UI model selector. Selecting one creates a session bound to that profile.
@@ -193,19 +195,15 @@ effective runtime model such as `sonnet`. An explicit missing profile or
 unavailable requested backend fails creation and never falls through to another
 Claude backend.
 
-**GLM/Z.ai profile example** (uses GLM Coding Plan subscription token):
+**Profile example** (native subscription via the SDK backend):
 ```json
 {
-  "id": "glm53-claude-sdk",
-  "label": "GLM 5.3 — Claude SDK",
+  "id": "claude-sonnet-sdk-subscription",
+  "label": "Claude Sonnet — SDK subscription",
   "backend": "sdk-subscription",
   "launcherType": "native-env",
-  "baseUrl": "https://api.z.ai/api/anthropic",
-  "authTokenEnv": "GLM_CODING_PLAN_TOKEN",
+  "authMode": "subscription",
   "model": "sonnet",
-  "modelAliases": {
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "glm-5.3[1m]"
-  },
   "skills": "all",
   "permissionMode": "dontAsk"
 }
@@ -253,9 +251,9 @@ direct-CLI paths detect it too, so the primary backends get the same affordance.
 - **Surfacing:** the failing backend emits an `error` event with
   `code: 'CLAUDE_AUTH_EXPIRED'` + `reauthRequired: true` plus a closing
   `agent_end`. `connection.ts` recognises the code and does not double-surface it.
-- **Profile-aware remediation:** `buildReauthMessage()` tailors the text —
-  native subscription → run `claude auth login`; a provider profile (e.g.
-  GLM/Z.ai) → refresh that profile's auth token (it names the `authTokenEnv`).
+- **Remediation:** `buildReauthMessage()` always points at the Claude Code
+  login — run `claude auth login` — because every profile is the native
+  subscription (the token-backed provider profiles were retired on 2026-11-28).
 - **Replay:** the error entry persists `code` + `reauthRequired`, so the
   affordance survives session reload (`claude-history-replay.ts`).
 - **Client:** `client/src/store/sessionStore.ts` displays the server-provided
@@ -367,29 +365,26 @@ npm run validate:live -- --socket "$VAL_DIR/internal-api.sock" \
   --runtime claude --scenario claude-ask-user-question-delayed-answer
 ```
 
-For **profile-specific validation** (SDK/direct backends, GLM profiles):
+For **profile-specific validation** (SDK/direct backends):
 
 ```bash
 # 1. Start a disposable validation server with profiles enabled
 CLAUDE_PROFILES_ENABLED=true \
 CLAUDE_SDK_ENABLED=true \
 CLAUDE_PROFILES_PATH="$VAL_DIR/claude-profiles.json" \
-npm run validate:server -- --env-file .env.production \
-  --env-key GLM_CODING_PLAN_TOKEN --dir "$VAL_DIR" --port 0
+npm run validate:server -- --dir "$VAL_DIR" --port 0
 
 # 2. Run the profile validation scenarios
 npm run validate:claude-profiles -- \
   --socket "$VAL_DIR/internal-api.sock" \
   --token-path "$VAL_DIR/internal-api-token" \
-  --glm-profile "glm53-claude-sdk" \
-  --native-profile "claude-sonnet-sdk" \
-  --direct-profile "glm53-claude-cli-direct"
+  --native-profile "claude-sonnet-sdk-subscription" \
+  --direct-profile "claude-sonnet-cli-direct"
 ```
 
 This validates:
-- SDK native Claude subscription works
-- SDK GLM profile runs without channel mode
-- Direct CLI GLM profile works
+- SDK native Claude subscription works (Claude model identity, `apiKeySource=none`)
+- Direct CLI profile works on the same subscription
 - Tool calls visible (`tool_execution_start`/`tool_execution_end`)
 - Skills available and usable
 - Follow-up/resume works with profile persistence

@@ -55,7 +55,7 @@ Under the hood, each runtime slot exists for a different reason:
 | Runtime family | What it uses | Why it exists |
 |---|---|---|
 | **Pi Coding Agent** | [Pi Coding Agent](https://shittycodingagent.ai/) via its SDK path | The native path. When models are available through the Pi model registry and you want extensions, custom tools, and the full Pi experience. |
-| **Claude Code** | profile-driven SDK backend, legacy `claude -p`, **or** the channel-backed Claude Code path | Claude's monthly subscription does not allow external coding-agent harnesses to use Claude via the Anthropic API — Claude Code must be the agent environment. Pi Web UI therefore runs Claude Code directly, normalizes SDK messages, legacy NDJSON, or channel/plugin events into the common event model, and owns the replay/persistence layer so sessions survive restarts. Explicit provider profiles also let the same browser UI route Claude sessions through native Claude subscription or Anthropic-compatible providers such as GLM/Z.ai. |
+| **Claude Code** | profile-driven SDK backend, legacy `claude -p`, **or** the channel-backed Claude Code path | Claude's monthly subscription does not allow external coding-agent harnesses to use Claude via the Anthropic API — Claude Code must be the agent environment. Pi Web UI therefore runs Claude Code directly, normalizes SDK messages, legacy NDJSON, or channel/plugin events into the common event model, and owns the replay/persistence layer so sessions survive restarts. Explicit profiles also let the same browser UI pick the Claude backend (SDK, direct CLI, channel) for a session; every profile is the native Claude subscription (the GLM/Z.ai profiles were retired in contract 1.72.0). |
 | **OpenCode** | `opencode serve` HTTP/SSE backend | Z.AI's GLM models (via the coding-plan provider) currently recognise OpenCode as a valid coding-agent harness but not Pi. Rather than bypass this, Pi Web UI integrates with the OpenCode server backend, adapting OpenCode SSE events into the same common event model. The OpenCode backend owns transcript storage; Pi Web UI stores registry metadata and replay transforms. |
 | **Antigravity** | `agy` stream-json persistent-process backend | Google Gemini via Antigravity CLI. Pi Web UI runs one warmed `agy --input-format stream-json --output-format stream-json` process per session, normalises its NDJSON events (streamed deltas, tool calls, real usage), and correlates the streamed `conversation_id` with agy-owned conversation SQLite DBs for continuity. |
 | **Command Code** | single-gated `cmd -p --output-format json` subprocess | One direct subprocess per session with ordinary host networking, identical for browser and Internal API callers. Creation (contract 1.20.0) requires only a model id returned by `/models` and a cwd under `COMMAND_CODE_ALLOWED_CWD_ROOTS`; the legacy `invocationRole`/`commandCodeAttestation` fields are accepted and ignored. Callers cannot choose executable paths, argv, environment, auth paths, or native ids. Eligible models are the CLI's advertised catalogue minus a committed premium-model exclusion list; per-model effort selectors come from a committed table. MCP and disposable `--runtime all` remain intentionally excluded. |
@@ -371,7 +371,7 @@ GET /api/v1/models?runtime=devin
 
 Models are always queried live — new models appear immediately. Each entry carries a `selector` field (since contract 1.26.0) whose value is exactly what `POST /sessions` accepts for that runtime — copy it rather than constructing `provider/id` strings yourself (`provider/id` for pi and opencode; the alias or `profile:<id>` form for claude; the native id for commandcode, antigravity and devin — the slug for antigravity, canonical since contract 1.37.0). Each model may include `thinkingLevels`, the runtime-resolved levels accepted by that concrete model. Devin entries carry additive `pricing {free, raw, costTier?}` / `isNew` / `isBeta` (contract 1.67.0, owner ruling 01: the whole catalogue is usable, pricing is information) and additive `family` / `familyName` (contract 1.69.0, lane D3): `family` is the base id the entry's level variants share (`swe-2-flash`), or the id itself when the model has no level axis; `familyName` is the display name without the level word (`SWE-2 Flash`). Callers wanting one choice per family group by `family` — the browser does exactly that. Do not infer model-specific `max` support from the coarse `reasoning` flag.
 
-Pi model levels come from the Pi SDK catalogue. Claude's base `sonnet` and `opus` aliases and provider profiles that support the Claude/Z.AI effort ceiling advertise `max`; `haiku` keeps the legacy ceiling. A client should use the selected model's `thinkingLevels` before requesting `max`.
+Pi model levels come from the Pi SDK catalogue. Claude's base `sonnet`, `opus` and `fable` aliases and the profiles that serve them advertise `max`; `haiku` keeps the legacy ceiling. A client should use the selected model's `thinkingLevels` before requesting `max`.
 
 When Command Code is enabled, its entries are what the CLI advertises minus a maintained GOAT premium exclusion list (denylist, fails open); the observed CLI version is diagnostic rather than a readiness pin. Per-model `effortLevels`/`defaultEffort` come from the committed effort table (regenerate with `npm run commandcode:refresh-models`); a model without a table entry has no selector and stays runnable. Native `effort` is distinct from generic `thinkingLevel`. The runtime is excluded from MCP and disposable `--runtime all` validation.
 
@@ -393,9 +393,9 @@ When Command Code is enabled, its entries are what the CLI advertises minus a ma
       { "id": "opus", "displayName": "Opus", "provider": "anthropic", "reasoning": true, "thinkingLevels": ["off", "minimal", "low", "medium", "high", "xhigh", "max"] },
       { "id": "haiku", "displayName": "Haiku", "provider": "anthropic", "reasoning": true, "thinkingLevels": ["off", "minimal", "low", "medium", "high", "xhigh"] },
       {
-        "id": "profile:glm53-claude-sdk",
-        "displayName": "GLM 5.3 — Claude SDK",
-        "provider": "zai",
+        "id": "profile:claude-sonnet-sdk-subscription",
+        "displayName": "Claude Sonnet — SDK subscription",
+        "provider": "anthropic",
         "backend": "sdk-subscription",
         "claudeModel": "sonnet"
       }
@@ -412,7 +412,7 @@ When Command Code is enabled, its entries are what the CLI advertises minus a ma
 
 For Claude, automation clients can either:
 - select a base alias such as `sonnet`, or
-- select a specific provider profile via `model: "profile:<id>"`
+- select a specific profile via `model: "profile:<id>"` (every Claude entry is `provider: "anthropic"`, contract 1.72.0)
 
 Profile-backed Claude entries include `backend` and `claudeModel` metadata. Since
 contract `1.46.0` only SDK-backed (`backend: "sdk-subscription"`) profiles are
@@ -543,7 +543,7 @@ POST /api/v1/sessions
 {
   "runtime": "claude",
   "cwd": "/home/user/myproject",
-  "model": "profile:glm53-claude-sdk",
+  "model": "profile:claude-sonnet-sdk-subscription",
   "retention": {
     "mode": "resident",
     "ttlSeconds": 7200,
@@ -557,7 +557,7 @@ POST /api/v1/sessions
 |---|---|---|---|---|
 | `runtime` | string | **Yes** | — | `pi`, `claude`, `opencode`, `antigravity`, feature-gated `commandcode`, or feature-gated `devin` |
 | `cwd` | string | No | `process.cwd()` | Working directory |
-| `model` | string | No | runtime default | Model ID (from `/models`). For Claude, may be a base alias such as `sonnet` or a specific profile entry such as `profile:glm53-claude-sdk`; Command Code requires one exact discovered id: `qwen/qwen3.8-max` or `meta/muse-spark-1.2-contributor`. For Devin (contract 1.69.0, lane D3), a full variant id (`swe-2-flash-medium`) or a family base id (`swe-2-flash`) is accepted — see Devin model resolution below. |
+| `model` | string | No | runtime default | Model ID (from `/models`). For Claude, may be a base alias such as `sonnet` or a specific profile entry such as `profile:claude-sonnet-sdk-subscription`; Command Code requires one exact discovered id: `qwen/qwen3.8-max` or `meta/muse-spark-1.2-contributor`. For Devin (contract 1.69.0, lane D3), a full variant id (`swe-2-flash-medium`) or a family base id (`swe-2-flash`) is accepted — see Devin model resolution below. |
 | `thinkingLevel` | string | No | runtime default | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`; use the selected model's `thinkingLevels` from `/models` as the capability source. Not used by Command Code native effort. For Devin (contract 1.69.0, lane D3) the level is honoured at create time as a sibling-model swap; an unavailable level is a `400`. |
 | `effort` | `low`, `medium`, `high`, `xhigh`, or `max` | Command Code only | model default | Native Command Code effort. Use only the selected model's `effortLevels` from `/models`; a model without a selector rejects any value. Unsupported values fail closed. |
 | `retention` | object | No | — | Required source-owned lease. `durable` preserves recoverability without forcing runtime residency; `resident` additionally keeps the runtime loaded. Requires `ownerId`; optional `ttlSeconds` (default 24h, max 7d) and `label`. Creation rolls back if the guarantee fails. |
@@ -576,9 +576,9 @@ POST /api/v1/sessions
   "sessionId": "a1b2c3d4-...",
   "sessionPath": "a1b2c3d4-...",
   "runtime": "claude",
-  "model": "profile:glm53-claude-sdk",
-  "modelSelector": "profile:glm53-claude-sdk",
-  "executionInstanceId": "glm53-claude-sdk",
+  "model": "profile:claude-sonnet-sdk-subscription",
+  "modelSelector": "profile:claude-sonnet-sdk-subscription",
+  "executionInstanceId": "claude-sonnet-sdk-subscription",
   "cwd": "/home/user/myproject",
   "createdAt": "2026-04-28T12:00:00.000Z",
   "pinned": true,
@@ -744,10 +744,10 @@ process or transcript row; absence means "first turn not yet confirmed".
       "sessionId": "a1b2c3d4-...",
       "sessionPath": "a1b2c3d4-...",
       "runtime": "claude",
-      "executionInstanceId": "glm53-claude-sdk",
+      "executionInstanceId": "claude-sonnet-sdk-subscription",
       "cwd": "/home/user/myproject",
       "model": "sonnet",
-      "modelSelector": "profile:glm53-claude-sdk",
+      "modelSelector": "profile:claude-sonnet-sdk-subscription",
       "status": "idle",
       "messageCount": 14,
       "firstMessage": "Write a function that...",
@@ -1008,16 +1008,16 @@ not as an error.
   "sessionId": "a1b2c3d4-...",
   "sessionPath": "a1b2c3d4-...",
   "runtime": "claude",
-  "executionInstanceId": "glm53-claude-sdk",
+  "executionInstanceId": "claude-sonnet-sdk-subscription",
   "backendMode": "sdk",
   "nativeSessionId": "claude-native-id",
   "sessionFile": "/root/.pi-web-ui/claude-sessions/a1b2c3d4-....jsonl",
   "cwd": "/home/user/myproject",
   "model": "sonnet",
-  "modelSelector": "profile:glm53-claude-sdk",
-  "claudeProfileId": "glm53-claude-sdk",
+  "modelSelector": "profile:claude-sonnet-sdk-subscription",
+  "claudeProfileId": "claude-sonnet-sdk-subscription",
   "claudeProfileBackend": "sdk-subscription",
-  "claudeProviderId": "zai",
+  "claudeProviderId": "anthropic",
   "status": "idle",
   "messageCount": 14,
   "firstMessage": "Write a function...",
@@ -1268,8 +1268,8 @@ The lookup returns the persisted receipt directly:
   "runId": "7d7b1d9d-1a32-4c7a-9bd0-000000000001",
   "sessionId": "a1b2c3d4-…",
   "runtime": "claude",
-  "executionInstanceId": "glm53-claude-sdk",
-  "model": "profile:glm53-claude-sdk",
+  "executionInstanceId": "claude-sonnet-sdk-subscription",
+  "model": "profile:claude-sonnet-sdk-subscription",
   "status": "completed",
   "acceptedAt": "2026-07-15T12:00:00.000Z",
   "startedAt": "2026-07-15T12:00:00.100Z",
@@ -1536,7 +1536,7 @@ GET /api/v1/capabilities
 
 Use this first if you are building tools or running live validation.
 It reports runtime availability, Claude backend mode, and feature flags.
-For Claude, `backendMode` is broad (`sdk`, `direct`, or `channel`); use model/profile metadata from `/models` or session info when you need the exact selected provider profile.
+For Claude, `backendMode` is broad (`sdk`, `direct`, or `channel`); use model/profile metadata from `/models` or session info when you need the exact selected profile.
 
 Contract 1.47.0 adds four feature objects (truthy when supported):
 `sessionEnvIdentity` (`variables`, `runtimes`), `runReceiptFinalText`

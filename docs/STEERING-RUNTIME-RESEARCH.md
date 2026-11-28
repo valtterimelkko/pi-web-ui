@@ -165,7 +165,7 @@ Live-validated 2026-08-21 over the real cookie-authenticated WebSocket path
   agent replied `COMMAND-CODE-LIVE-OK`; follow-up queued mid-run executed
   strictly after the slow run completed. Fixture:
   `server/src/live-validation/command-code-fixture.ts`.
-- **Claude (real SDK backend, GLM 5.3 profile)**: 3× sequential sleep task →
+- **Claude (real SDK backend; at the time on the GLM 5.3 profile — retired 2026-11-28)**: 3× sequential sleep task →
   steer pivoted the model mid-run (`CLAUDE-STEERED-OK`, joined the live run);
   follow-up ran as its own turn after the second slow task.
 
@@ -173,11 +173,15 @@ Recipe gotchas (all bit during validation — see
 [`LIVE-VALIDATION.md`](./LIVE-VALIDATION.md) §Steering for the full runbook):
 
 - The validation server **isolates `CLAUDE_CONFIG_DIR`**, so native Anthropic
-  OAuth fails (`authentication_failed` / "Not logged in"). Use a provider
-  profile with `--env-file .env.production --env-key GLM_CODING_PLAN_TOKEN` and
-  a profiles file in the validation dir.
-- Bare model aliases (`sonnet`/`opus`/`haiku`) **deliberately skip GLM default
-  profiles** (`ClaudeService.createSession` bare-alias rule) — select the SDK
+  OAuth fails (`authentication_failed` / "Not logged in"). On 2026-08-21 that
+  was worked around with a GLM provider profile and
+  `--env-file .env.production --env-key GLM_CODING_PLAN_TOKEN`. **Update
+  2026-11-28:** that route is retired (contract 1.72.0 — every Claude profile
+  is the native subscription and profiles carry no credentials), so a
+  disposable Claude run now needs a Claude Code login arranged inside the
+  isolated validation `CLAUDE_CONFIG_DIR`; no supported recipe exists yet.
+- Bare model aliases (`sonnet`/`opus`/`haiku`) **deliberately skip the default
+  profile** (`ClaudeService.createSession` bare-alias rule) — select the SDK
   profile explicitly with `--model profile:<id>`.
 - Node's global `WebSocket` **cannot send a Cookie header** — the `ws` package
   is required for path-3 validation, and the upgrade needs

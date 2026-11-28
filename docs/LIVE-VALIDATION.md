@@ -154,8 +154,11 @@ that file automatically. Load it explicitly without copying or printing secret v
 
 ```bash
 npm run validate:server -- --env-file .env.production \
-  --env-key GLM_CODING_PLAN_TOKEN --dir "$VALIDATION_DIR" --port 0
+  --env-key SOME_PROVIDER_API_KEY --dir "$VALIDATION_DIR" --port 0
 ```
+
+Claude profiles need no credential at all: every profile is the native Anthropic
+subscription, so a Claude profile file never requires an `--env-key`.
 
 Disposable servers force their Pi session directory/watcher/cache, OpenCode
 workspace, registry, sockets, tokens, and runtime metadata under the validation
@@ -184,7 +187,7 @@ configuration.
 Launching-shell values take precedence over imported values, and the validation wrapper
 applies its isolation paths/ports afterwards. The equivalent script settings are
 `PI_WEB_UI_VALIDATION_ENV_FILE=/absolute/path/to/env` and
-`PI_WEB_UI_VALIDATION_ENV_KEYS=GLM_CODING_PLAN_TOKEN` (comma-separated for several
+`PI_WEB_UI_VALIDATION_ENV_KEYS=SOME_PROVIDER_API_KEY` (comma-separated for several
 keys). This reuses only the requested credential for real provider calls; it does
 **not** target, restart, or reconfigure the production Pi Web UI server.
 
@@ -412,9 +415,8 @@ Option-3 driver (the Internal API `steer` mode covers Pi and Claude-SDK since
 contract 1.29.0 but not Command Code):
 [`../scripts/live-validate-steer.mjs`](../scripts/live-validate-steer.mjs).
 Boot a disposable server (`--command-code-fixture --command-code-browser-fixture`
-for the Command Code fixture path; a Claude SDK profile with
-`--env-file`/`--env-key` for the real SDK backend, selecting it with
-`--model profile:<id>`), then:
+for the Command Code fixture path; a Claude SDK profile for the real SDK
+backend, selecting it with `--model profile:<id>`), then:
 
 ```bash
 node scripts/live-validate-steer.mjs --url http://localhost:<port> \
@@ -438,8 +440,8 @@ server (`--command-code-fixture`, the agy stub, hermetic native roots and
 workspace policy), writes real native session artifacts for Claude Code,
 Antigravity, and Command Code, adopts each under a pi parent via
 `POST /sessions/adopt-native`, prompts every adopted child to a completed turn
-(fixture CLI, agy stub, and a real `claude --resume` turn authenticated through
-the GLM endpoint via `--env-file`/`--env-key GLM_CODING_PLAN_TOKEN`), verifies
+(fixture CLI, agy stub, and a real `claude --resume` turn on the Claude Code
+subscription login), verifies
 `child_dispatched`/`child_turn_ended` on the parent's broker key and child
 status transitions, then drives Playwright to assert the parent's chat view
 renders `[data-testid="children-strip"]` with the child label and status:
@@ -459,41 +461,32 @@ VAL_DIR=$(mktemp -d)
 CLAUDE_PROFILES_ENABLED=true \
 CLAUDE_SDK_ENABLED=true \
 CLAUDE_PROFILES_PATH="$VAL_DIR/claude-profiles.json" \
-npm run validate:server -- --env-file .env.production \
-  --env-key GLM_CODING_PLAN_TOKEN --dir "$VAL_DIR" --port 0
+npm run validate:server -- --dir "$VAL_DIR" --port 0
 
 # 2. Run profile scenarios
 npm run validate:claude-profiles -- \
   --socket "$VAL_DIR/internal-api.sock" \
   --token-path "$VAL_DIR/internal-api-token" \
-  --glm-profile "glm53-claude-sdk" \
-  --native-profile "claude-sonnet-sdk" \
-  --direct-profile "glm53-claude-cli-direct"
+  --native-profile "claude-sonnet-sdk-subscription" \
+  --direct-profile "claude-sonnet-cli-direct"
 ```
 
 Flags:
-- `--glm-profile <id>` — profile id to use for GLM/provider-token scenarios
-- `--native-profile <id>` — profile id to use for native subscription SDK scenarios
+- `--native-profile <id>` — profile id to use for the native subscription SDK scenarios (smoke, tool visibility, skills, follow-up)
 - `--direct-profile <id>` — profile id to use for direct CLI scenarios
-- `--only <scenario1,scenario2>` — run a subset of scenarios by name
-- `--list` — print available scenario names and exit
+- `--only <2,3>` — run a subset of scenarios by number
 - `--allow-production` — allow the runner to target a production server socket
 
+The disposable server isolates `CLAUDE_CONFIG_DIR`, so a native Claude turn needs
+a Claude Code login inside that validation config dir; without one the Claude
+scenarios fail with an auth error rather than running on another provider.
+
 What it validates:
-- `sdk-model-identity` — SDK native Claude returns expected model identity
-- `glm-model-identity` — SDK GLM profile returns expected model identity, `apiKeySource=none`
-- `cli-direct-model-identity` — direct CLI GLM profile returns expected model identity
+- `sdk-model-identity` — SDK native Claude returns expected Claude model identity, `apiKeySource=none`
+- `cli-direct-model-identity` — direct CLI profile returns expected Claude model identity
 - `tool-visibility` — tool execution events are surfaced (`tool_execution_start` / `tool_execution_end`)
-- `skills` — skills are loaded and usable by the GLM profile
+- `skills` — skills are loaded and usable by the SDK profile
 - `follow-up` — profile binding persists across a follow-up turn
-
-For concurrency testing (simultaneous sessions, zero cross-contamination):
-
-```bash
-npx tsx scripts/concurrency-test.ts \
-  --socket <sock> --token-path <token> \
-  --profiles claude-sonnet-sdk,glm53-claude-sdk
-```
 
 See [`CLAUDE-PROVIDER-PROFILES.md`](./CLAUDE-PROVIDER-PROFILES.md) for profile setup and the full field reference.
 
@@ -503,7 +496,7 @@ When you need proof of what a runtime actually sent to the upstream provider —
 
 ```bash
 npm run validate:proxy -- \
-  --upstream https://api.z.ai/api/anthropic \
+  --upstream https://openrouter.ai/api/v1 \
   --port 8799 \
   --log /tmp/validation-requests.jsonl \
   --extract model,output_config.effort,thinking.type \
@@ -511,15 +504,15 @@ npm run validate:proxy -- \
 ```
 
 Then point the disposable validation server's runtime configuration at that proxy:
-- **Claude** — set the chosen profile's `baseUrl` to `http://127.0.0.1:8799`
 - **OpenCode** — point the provider `baseURL` at the proxy before booting the validation server
 - **Pi SDK** — point the provider `baseUrl` at the proxy before booting the validation server
 
+Claude profiles have no endpoint override (every profile is the native Anthropic subscription), so the proxy is not a Claude-profile tool.
+
 What this is for:
-- proving GLM vs native Claude routing
 - proving the actual model id used on the wire
 - proving reasoning effort changed when you changed Thinking Level
-- proving 1M-context beta/header behaviour for provider-backed Claude profiles
+- proving provider-specific header/beta behaviour for the OpenCode and Pi runtimes
 
 Safety properties:
 - the log is opened eagerly with owner-only `0600` permissions and each JSONL record is flushed before the request is forwarded; evidence-write failure stops validation rather than silently proxying without evidence

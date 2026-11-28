@@ -222,9 +222,9 @@ This lets you decide:
 - which runtimes are installed and healthy
 - whether a runtime supports follow-up, replay, approvals, or thinking level
 - which models are currently available without restarting the server
-- for Claude specifically, whether you want a base alias (`sonnet`) or an explicit profile-backed model (`profile:<id>`) tied to a chosen backend/provider
+- for Claude specifically, whether you want a base alias (`sonnet`) or an explicit profile-backed model (`profile:<id>`) tied to a chosen backend (every Claude profile is the native Anthropic subscription; contract 1.72.0)
 
-When `GET /api/v1/models` returns Claude entries such as `profile:glm53-claude-sdk`, treat those as the safest way to request an exact Claude provider/backend route. They may also include `backend` and `claudeModel` metadata so you can deliberately choose SDK vs direct vs channel-backed paths.
+When `GET /api/v1/models` returns Claude entries such as `profile:claude-sonnet-sdk-subscription`, treat those as the safest way to request an exact Claude backend route. They may also include `backend` and `claudeModel` metadata so you can deliberately choose SDK vs direct vs channel-backed paths.
 
 ### 2. Create child sessions
 
@@ -246,14 +246,16 @@ Choose `durable` when recoverability is enough, or `resident` when the loaded
 runtime object must survive idle cleanup. API leases never consume the human
 Web UI's five-per-runtime human pin slots.
 
-If the child is a Claude session and you care about the exact backend/provider, choose it at creation time:
+If the child is a Claude session and you care about the exact backend, choose it at creation time:
 - `model: "profile:<id>"` — easiest if you discovered the profile through `/models`
 - `profileId: "<id>"` — explicit alternative for automation clients
 
 That lets one orchestration run compare, for example:
-- native Claude via SDK profile
-- GLM 5.3 via Claude SDK profile
-- GLM 5.3 via Claude direct CLI fallback profile
+- Claude Sonnet via the SDK profile
+- Claude Sonnet via the CLI-direct profile
+- Claude Opus via the SDK profile
+
+(GLM has nothing to do with the Claude runtime since contract 1.72.0; run GLM on the Pi runtime's `zai` provider, e.g. `zai/glm-5.3-flash`.)
 
 ### 3. Prepare child sessions if needed
 
@@ -267,7 +269,7 @@ Do this before dispatching long work if the runtime supports the setting you
 care about. One owner must never use blanket unpin to clear another owner's
 retention.
 
-For Claude, prefer selecting the backend/provider profile at **session creation time** rather than relying on later model switching. Model switching is great within a chosen Claude route, but backend/provider comparisons are usually clearer and safer as one session per profile.
+For Claude, prefer selecting the backend profile at **session creation time** rather than relying on later model switching. Model switching is great within a chosen Claude route, but backend/provider comparisons are usually clearer and safer as one session per profile.
 
 ### 4. Dispatch prompts
 
@@ -533,7 +535,7 @@ A practical orchestration pattern is:
 - use Claude children when the model is useful, but collect them via
   `/wait` + `/transcript`
 - when comparing Claude routes, create separate children bound to explicit
-  profile-backed models so your report can say exactly which backend/provider won
+  profile-backed models so your report can say exactly which backend won
 
 ## Example orchestration pattern
 

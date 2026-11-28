@@ -129,8 +129,7 @@ Read [`PI-OPENROUTER-MODEL-AUTOMATION.md`](./PI-OPENROUTER-MODEL-AUTOMATION.md) 
 
 ### Claude Code-focused first run
 For the current best Claude experience, start with the **profile-enabled SDK path** even if you only want native Claude at first. That gives you the same browser surface for:
-- native Claude subscription sessions
-- GLM 5.3 / Z.ai provider profiles
+- native Claude subscription sessions (every profile is the native subscription)
 - direct CLI fallback and channel fallback later if you need them
 
 Minimal Claude-first setup:
@@ -145,9 +144,8 @@ CLAUDE_CHANNEL_ENABLED=false
 Then create `claude-profiles.json` and read [`CLAUDE-PROVIDER-PROFILES.md`](./CLAUDE-PROVIDER-PROFILES.md) for the full field reference and examples.
 
 When profiles are enabled, the New Session modal exposes a **structured Claude selector**:
-- **Provider** → Claude or GLM
 - **Backend** → SDK, direct CLI, or channel (where available)
-- **Model** → Sonnet / Opus / Haiku for Claude, or the GLM profile route you configured
+- **Model** → Sonnet / Opus / Haiku / Fable, as offered by the selected backend's profiles
 
 If you intentionally want the richer channel-backed path later:
 

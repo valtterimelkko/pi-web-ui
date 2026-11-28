@@ -216,7 +216,6 @@ Canonical feature doc: [`docs/VOICE-MODE-INTENT.md`](./VOICE-MODE-INTENT.md); **
 - `scripts/audio-lab/` — **rendered-audio regression lab**: drives the real product player and speech arbiter in a real headless Chrome, records the OS output of a private PulseAudio null sink with an independent monitor, and scores against frozen tolerances with offline re-verification. Canonical doc: [`docs/AUDIO-REGRESSION-LAB.md`](./AUDIO-REGRESSION-LAB.md) — note its host caveat (the capture lane cannot start on this machine, leaving the OS-output oracle indeterminate).
 - `scripts/debug-where.mjs` — Fast session locator: maps a session id, runtime-native id (Claude/OpenCode/Command Code), path, or Antigravity conversation id to the relevant logs, registry entry, and runtime-owned files; `--json` emits offline bounded locator evidence.
 - `scripts/validate-claude-profiles.ts` — Profile-specific validation runner. Validates SDK backend, direct CLI backend, tool visibility, skills, follow-up, and concurrency through a disposable server. Run via `npm run validate:claude-profiles`.
-- `scripts/concurrency-test.ts` — Tests simultaneous Claude + provider-profile sessions for cross-contamination. Run directly with `npx tsx scripts/concurrency-test.ts`.
 - `pi-claude-channel/server.ts` — Local Claude channel/plugin bridge process.
 
 ## Internal API MCP workspace (`packages/internal-api-mcp/`)

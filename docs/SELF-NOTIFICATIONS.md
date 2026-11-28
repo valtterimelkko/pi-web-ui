@@ -1,6 +1,6 @@
 # Self-notifications for terminal agents and scripts
 
-Pi Web UI can send explicit Telegram notifications for work performed outside a browser-managed session. This is useful when Claude, GLM, Pi, OpenCode, Antigravity, a shell script, or another local harness should tell the operator that work is done, blocked, waiting for input, or has passed a meaningful milestone.
+Pi Web UI can send explicit Telegram notifications for work performed outside a browser-managed session. This is useful when Claude, Pi, OpenCode, Antigravity, a shell script, or another local harness should tell the operator that work is done, blocked, waiting for input, or has passed a meaningful milestone.
 
 This page is a **task-oriented entrance**. The canonical reference for the helper, its delivery semantics, and its security model is [`NOTIFICATIONS.md` § "Self-notification from a terminal CLI harness"](./NOTIFICATIONS.md#9-self-notification-from-a-terminal-cli-harness). Read it before relying on exact behavior; this page only routes you into it.
 

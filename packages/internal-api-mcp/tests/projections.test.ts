@@ -56,7 +56,7 @@ describe('MCP output projections', () => {
     const response: ModelsResponse = {
       models: {
         pi: [{ id: 'pi/model', displayName: 'Pi', provider: 'openai-codex', contextWindow: 1000, secret: 'token' }],
-        claude: [{ id: 'profile:glm52', displayName: 'GLM', backend: 'sdk-subscription', claudeModel: 'sonnet' }],
+        claude: [{ id: 'profile:claude-sonnet-sdk-subscription', displayName: 'Claude Sonnet', backend: 'sdk-subscription', claudeModel: 'sonnet' }],
         commandcode: [{ id: 'qwen/qwen3.8-max', displayName: 'must-not-appear' }],
       },
     };

@@ -491,8 +491,8 @@ npm run validate:claude-profiles -- --list
 ### Typical symptoms
 
 - **Profile not appearing in model picker** → confirm `CLAUDE_PROFILES_ENABLED=true`, check startup logs for Zod errors, confirm profile `enabled: true`
-- **Session creation fails with a profile** → check `authTokenEnv` is set in the environment; if using `authTokenPath`, verify absolute, non-symlink, readable
-- **Wrong model identity at runtime** → check `modelAliases` env var names; run `sdk-model-identity` scenario via `validate:claude-profiles`
+- **Session creation fails with a profile** → check startup logs for `Invalid profile config` (a file still carrying a retired GLM profile is refused whole), then confirm the Claude Code login: `claude auth login`
+- **Wrong model identity at runtime** → run the `sdk-model-identity` checks via `validate:claude-profiles`
 - **Session lock / resume trouble** → inspect native Claude JSONL and `claude-process-pool.ts` (legacy direct only)
 - **Tools stuck as running** → inspect replay JSONL and history reconstruction
 - **Channel session appears idle too early or too late** → inspect PTY busy-state / idle detection in `claude-channel-process-manager.ts`

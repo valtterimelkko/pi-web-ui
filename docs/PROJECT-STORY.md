@@ -42,7 +42,7 @@ A later twist was that Anthropic publicly signalled possible changes to how head
 - **direct CLI backend** — a practical fallback
 - **channel-backed backend** — an escape hatch when the richer Claude Code path is still worth it
 
-That flexibility is not just defensive. In practice, GLM 5.2 has also proved more effective inside the Claude Code harness than in some other harnesses, which is why provider profiles and GLM-through-Claude support became strategically important.
+That flexibility is not just defensive: each harness earns its place by what it does best for a given task. (GLM ran through the Claude Code harness for a while; since 28 November 2026 the Claude runtime carries only Claude models, and GLM runs on the Pi runtime's `zai` provider.)
 
 ### OpenCode runtime
 OpenCode was added because some providers and plans were friendlier to it than to Pi Coding Agent, especially in the Z.AI / GLM context. Even when Pi Coding Agent was preferred as a harness, OpenCode became strategically useful because it unlocked access that was not always available through Pi Coding Agent.

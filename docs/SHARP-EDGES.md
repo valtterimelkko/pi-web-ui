@@ -44,20 +44,11 @@ Quick jump:
 
 ### `Options.env` replaces the subprocess environment, it does not merge
 
-The `@anthropic-ai/claude-agent-sdk` accepts an `env` field in its `Options`. Pi Web UI uses this to inject profile env vars (base URL, auth token, model aliases). This env **replaces** the subprocess environment entirely rather than extending it. Do not assume parent-process env vars are visible to the SDK subprocess unless they are explicitly included in the resolved env. The replacement is intentional — it is how `ANTHROPIC_API_KEY` stripping is enforced.
+The `@anthropic-ai/claude-agent-sdk` accepts an `env` field in its `Options`. Pi Web UI passes the resolved profile launch environment through it. This env **replaces** the subprocess environment entirely rather than extending it. Do not assume parent-process env vars are visible to the SDK subprocess unless they are explicitly included in the resolved env. The replacement is intentional — it is how `ANTHROPIC_API_KEY` stripping is enforced.
 
 ### `ANTHROPIC_API_KEY` is always stripped — do not re-add it
 
-For all profile-backed sessions, `ANTHROPIC_API_KEY` is unconditionally removed from the subprocess environment. This is by design to prevent accidental pay-per-use charges when routing through a provider profile. If you see `apiKeySource: "none"` in session info, that is correct. If you see an error message suggesting the key is missing, the provider is not Anthropic-compatible and this path does not support it.
-
-### `authTokenPath` must be absolute and non-symlink
-
-The profile validator rejects `authTokenPath` values that are:
-- relative paths
-- symbolic links (resolved or not)
-- unreadable by the service user
-
-If a secret file path looks correct but loading fails at startup, check `ls -la <path>` — symlinks are rejected even if the target is readable.
+For all profile-backed sessions, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL` are unconditionally removed from the subprocess environment. This is by design: a profile-backed session only ever talks to the native Anthropic subscription, with no pay-per-use key and no inherited endpoint override. If you see `apiKeySource: "none"` in session info, that is correct.
 
 ### Profile Zod validation is terminal at startup
 
