@@ -242,6 +242,16 @@ const QUEUED_DELIVERY_1_71_0_ROW: StabilityExceptionRow = {
   version: "1.71.0",
 };
 
+/** The live table's seventeenth row (recovery phase 2, lane W-glmrm): the
+ *  owner's 28 Nov 2026 decision to retire GLM/Z.ai from the Claude runtime —
+ *  one possible value on Claude entries disappears; no route, type or code. */
+const GLM_REMOVAL_1_72_0_ROW: StabilityExceptionRow = {
+  date: "2026-11-28",
+  decision: "owner, 28 Nov 2026 ~11:05 (\"the GLM profile was a legacy thing … GLM should have nothing to do with Claude Code … remove the entire thing of GLM option within Claude Code runtime or Claude SDK runtime within the internal API, as well as removing the whole GLM profile thing\"; recovery phase 2 lane W-glmrm)",
+  what: "1.72.0 (glm-removal): GLM/Z.ai Claude profiles are retired. A Claude profile can no longer carry a provider base URL, a bearer-token source, Claude-to-GLM model aliases or an env block, `anthropic-compatible-token` is no longer a valid auth mode, and `GET /models` plus `GET /capabilities` (`claudeProfiles[]`) list Claude entries only under `provider: \"anthropic\"`. No route, type, field or error code is added or removed; one previously possible value on Claude entries disappears, and the retired `profile:glm53-*` ids resolve to nothing.",
+  version: "1.72.0",
+};
+
 const CH_TG_1_66_0_ROW: StabilityExceptionRow = {
   date: '2026-10-19',
   decision: 'CHANNEL plan (owner plan of record; design `CHANNEL.md` §7, lane ch-tg)',
@@ -277,8 +287,8 @@ describe('contract stability window (C6)', () => {
       expect(parsed?.openEnded).toBe(true);
     });
 
-    it('parses the live exception table: the retroactive 1.58.5 row, the L1 1.59.0 row, the wave K 1.60.0 row, the W0-c 1.61.0 row, the W2 1.62.0 row, the step 1i.2 B 1.63.0 row, the step 1i.3 1.64.0 row, the step 1k 1.65.0 row, the ch-tg 1.66.0 row, the devin-parity A1 1.67.0 row the devin-parity C1 1.68.0 row, the devin worklog 1.69.0 row, the devin D5 1.69.1 row, the 1.69.1 snapshot-correction row, the agy-post-turn lane C 1.70.0 row and the queued-delivery 1.71.0 row', () => {
-      expect(parsed?.exceptions).toEqual([RETROACTIVE_1_58_5_ROW, L1_1_59_0_ROW, K_1_60_0_ROW, W0C_1_61_0_ROW, W2_1_62_0_ROW, STEP1I2B_1_63_0_ROW, STEP1I3_1_64_0_ROW, STEP1K_1_65_0_ROW, CH_TG_1_66_0_ROW, DEVIN_A1_1_67_0_ROW, DEVIN_C1_1_68_0_ROW, DEVIN_WL_1_69_0_ROW, DEVIN_D5_1_69_1_ROW, SNAPSHOT_RETENTION_1_69_1_ROW, AGY_POST_TURN_C_1_70_0_ROW, QUEUED_DELIVERY_1_71_0_ROW]);
+    it('parses the live exception table: the retroactive 1.58.5 row, the L1 1.59.0 row, the wave K 1.60.0 row, the W0-c 1.61.0 row, the W2 1.62.0 row, the step 1i.2 B 1.63.0 row, the step 1i.3 1.64.0 row, the step 1k 1.65.0 row, the ch-tg 1.66.0 row, the devin-parity A1 1.67.0 row the devin-parity C1 1.68.0 row, the devin worklog 1.69.0 row, the devin D5 1.69.1 row, the 1.69.1 snapshot-correction row, the agy-post-turn lane C 1.70.0 row, the queued-delivery 1.71.0 row and the glm-removal 1.72.0 row', () => {
+      expect(parsed?.exceptions).toEqual([RETROACTIVE_1_58_5_ROW, L1_1_59_0_ROW, K_1_60_0_ROW, W0C_1_61_0_ROW, W2_1_62_0_ROW, STEP1I2B_1_63_0_ROW, STEP1I3_1_64_0_ROW, STEP1K_1_65_0_ROW, CH_TG_1_66_0_ROW, DEVIN_A1_1_67_0_ROW, DEVIN_C1_1_68_0_ROW, DEVIN_WL_1_69_0_ROW, DEVIN_D5_1_69_1_ROW, SNAPSHOT_RETENTION_1_69_1_ROW, AGY_POST_TURN_C_1_70_0_ROW, QUEUED_DELIVERY_1_71_0_ROW, GLM_REMOVAL_1_72_0_ROW]);
       const withRows = parseStabilityWindow(
         [
           '### Stability window',
@@ -297,12 +307,12 @@ describe('contract stability window (C6)', () => {
   });
 
   describe('version guard', () => {
-    it('accepts the live contract version now that the 1.71.0 exception row names it', () => {
+    it('accepts the live contract version now that the 1.72.0 exception row names it', () => {
       expect(parsed).not.toBeNull();
       const verdict = guardContractVersion(INTERNAL_API_CONTRACT_VERSION, parsed!.exceptions);
       expect(verdict.problems).toEqual([]);
       expect(verdict.ok).toBe(true);
-      expect(majorMinor(INTERNAL_API_CONTRACT_VERSION)).toBe('1.71');
+      expect(majorMinor(INTERNAL_API_CONTRACT_VERSION)).toBe('1.72');
     });
 
     it('refuses the live contract version when the exception row is absent (the window rule still bites)', () => {

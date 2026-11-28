@@ -36,6 +36,8 @@ describe('Command Code Internal API boundary', () => {
     // errorClass/resetAt on the failed turn's agent_end.
     // 1.71.0: queued-delivery and alert robustness (2026-11-25) — optional
     // RunLivenessEvidence.delivery, Devin provider-quota classification.
-    expect(INTERNAL_API_CONTRACT_VERSION).toBe('1.71.0');
+    // 1.72.0: glm-removal (2026-11-28) — GLM/Z.ai Claude profiles retired; Claude
+    // entries are provider "anthropic" only. No route, type or code change.
+    expect(INTERNAL_API_CONTRACT_VERSION).toBe('1.72.0');
   });
 });

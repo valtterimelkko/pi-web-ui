@@ -40,6 +40,7 @@ earlier safeguard regresses.
 | Oct 2026 | [Parent orchestration machinery](plans/PARENT-ORCHESTRATION-MACHINERY-PLAN.md) | 1.61–1.62 | Per-profile caps, stable goal ids, stalled goal state, no false goal completion, quarantined debt attribution |
 | Nov 2026 | [Antigravity post-turn work](plans/ANTIGRAVITY-POST-TURN-WORK-PLAN.md) | 1.70.0 | Known pending tool work keeps an Antigravity turn alive; provider error classes `PROVIDER_QUOTA_EXHAUSTED` / `PROVIDER_TRANSIENT` |
 | 25 Nov 2026 | [Queued delivery and alert robustness](plans/INTERNAL-API-QUEUED-DELIVERY-AND-ALERT-ROBUSTNESS-PLAN.md) | 1.71.0 | Receipt-owned Devin queued delivery with `liveness.delivery`; item-scoped cancellation; honest no-activity wording; permit-ownership alert classification; Devin quota on the receipt; Devin idle process reaping |
+| 28 Nov 2026 | GLM removed from the Claude runtime (recovery phase 2 lane W-glmrm; no plan file — owner decision in `INTERNAL-API-CONTRACT.md` 1.72.0) | 1.72.0 | GLM/Z.ai Claude profiles, their base-URL/token/model-alias plumbing and the `glm` launcher retired; every Claude profile is the native Anthropic subscription, default `claude-sonnet-sdk-subscription` |
 
 ## Invariants earlier programmes rely on (do not weaken without the owner)
 

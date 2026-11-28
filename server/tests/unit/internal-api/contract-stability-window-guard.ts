@@ -68,7 +68,10 @@ export const WINDOW_OPEN_DATE = '2026-09-30';
  * snapshot is re-based at **1.71.0** (2026-11-25, queued-delivery robustness,
  * owner plan-of-record exception): optional RunLivenessEvidence.delivery (incl. basis
  * dispatch_barrier_expired) and
- * RunDeliveryEvidence. Route/code sets unchanged. The ENFORCED fingerprint is
+ * RunDeliveryEvidence. Route/code sets unchanged. NOT re-based at **1.72.0**
+ * (2026-11-28, glm-removal, owner decision) — retiring the GLM/Z.ai Claude
+ * profiles changed no route, type, field or error code, so the regenerated
+ * snapshot fingerprints identically apart from the version string. The ENFORCED fingerprint is
  * the SHA-256 of the snapshot's canonical shape: the parsed snapshot with the
  * top-level `contractVersion` field removed, serialised with recursively
  * sorted keys (so patch-bump regenerations that only move the version string
