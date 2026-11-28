@@ -1077,6 +1077,7 @@ describe('delete guard: never delete what the jev archive does not hold', () => 
 
   afterEach(async () => {
     delete process.env.SESSION_DELETE_REQUIRE_ARCHIVE_ROOT;
+    delete process.env.SESSION_ARCHIVE_ROOT;
     await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   });
 
@@ -1344,5 +1345,74 @@ describe('delete guard: never delete what the jev archive does not hold', () => 
     expect(result.deleted).not.toContain(file);
     expect(result.skippedUnarchived).toContain(file);
     await expect(fs.lstat(file)).resolves.toBeDefined();
+  });
+
+  it('hardlinks into the session archive before cleanup deletes an unguarded file', async () => {
+    const file = await oldPiSession();
+    const root = path.join(tmpDir, 'session-archive-unguarded');
+    const mirror = path.join(root, 'mirror');
+    await fs.mkdir(mirror, { recursive: true });
+    const originalHome = process.env.HOME;
+    process.env.HOME = tmpDir;
+    process.env.SESSION_ARCHIVE_ROOT = root;
+    process.env.SESSION_DELETE_REQUIRE_ARCHIVE_ROOT = '';
+    try {
+      const svc = new SessionCleanupService({
+        archiveRetentionMs: 90 * DAY,
+        autoArchiveMs: 0,
+        dryRun: false,
+        retentionMinDwellMs: 7 * DAY,
+        piSessionDir: path.join(tmpDir, 'pi-sessions'),
+        claudeSessionDir: path.join(tmpDir, 'claude-sessions'),
+        antigravitySessionDir: path.join(tmpDir, 'antigravity-sessions'),
+        devinSessionDir: path.join(tmpDir, 'devin-sessions'),
+      });
+      bind(svc);
+
+      const result = await svc.runCleanup(prefsPath);
+
+      expect(result.deleted).toContain(file);
+      await expect(fs.stat(file)).rejects.toThrow();
+      expect(await fs.stat(path.join(mirror, path.relative(tmpDir, file)))).toBeDefined();
+    } finally {
+      if (originalHome === undefined) delete process.env.HOME;
+      else process.env.HOME = originalHome;
+    }
+  });
+
+  it('reads the cleanup guard mirror from SESSION_ARCHIVE_ROOT plus /mirror', async () => {
+    const file = await oldPiSession();
+    const root = path.join(tmpDir, 'session-archive');
+    const mirror = path.join(root, 'mirror');
+    const dest = path.join(mirror, path.relative(tmpDir, file));
+    await fs.mkdir(path.dirname(dest), { recursive: true });
+    await fs.link(file, dest);
+    const unarchived = path.join(tmpDir, 'pi-sessions', '--root--', '2026-06-01T00-00-00-000Z_unarchived.jsonl');
+    await fs.writeFile(unarchived, '{"type":"session","id":"unarchived"}\n', 'utf-8');
+    const old = new Date(Date.now() - 95 * DAY);
+    await fs.utimes(unarchived, old, old);
+    await writeV1Prefs({ archivedSessionPaths: [file, unarchived], pinnedSessionPaths: [] });
+    process.env.SESSION_ARCHIVE_ROOT = root;
+    const svc = new SessionCleanupService({
+      archiveRetentionMs: 90 * DAY,
+      autoArchiveMs: 0,
+      dryRun: false,
+      retentionMinDwellMs: 7 * DAY,
+      piSessionDir: path.join(tmpDir, 'pi-sessions'),
+      claudeSessionDir: path.join(tmpDir, 'claude-sessions'),
+      antigravitySessionDir: path.join(tmpDir, 'antigravity-sessions'),
+      devinSessionDir: path.join(tmpDir, 'devin-sessions'),
+      deleteRequireArchiveHome: tmpDir,
+    });
+    bind(svc);
+
+    const result = await svc.runCleanup(prefsPath);
+
+    expect(result.deleted).toContain(file);
+    expect(result.deleted).not.toContain(unarchived);
+    expect(result.skippedUnarchived).toContain(unarchived);
+    await expect(fs.stat(file)).rejects.toThrow();
+    await expect(fs.stat(unarchived)).resolves.toBeDefined();
+    await expect(fs.stat(dest)).resolves.toBeDefined();
   });
 });

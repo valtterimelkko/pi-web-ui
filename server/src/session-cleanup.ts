@@ -11,6 +11,7 @@ import type { AntigravityService } from './antigravity/index.js';
 import type { DevinService } from './devin/index.js';
 import { config } from './config.js';
 import { createLogger } from './logging/logger.js';
+import { archiveSessionPathBeforeDelete, resolveSessionCleanupArchiveMirrorRoot } from './session-archive.js';
 
 const logger = createLogger('SessionCleanup');
 
@@ -114,7 +115,7 @@ export class SessionCleanupService {
   ) {
     const configuredRoot = cleanupConfig?.deleteRequireArchiveRoot;
     const envRoot = process.env.SESSION_DELETE_REQUIRE_ARCHIVE_ROOT;
-    const guardRoot = configuredRoot ?? (envRoot && envRoot.trim() ? envRoot.trim() : undefined);
+    const guardRoot = configuredRoot ?? resolveSessionCleanupArchiveMirrorRoot(process.env);
     this.config = {
       pinInactivityMs: cleanupConfig?.pinInactivityMs ?? DEFAULT_PIN_INACTIVITY_MS,
       archiveRetentionMs: cleanupConfig?.archiveRetentionMs ?? DEFAULT_ARCHIVE_RETENTION_MS,
@@ -140,6 +141,12 @@ export class SessionCleanupService {
       logger.warn(
         '[SessionCleanup] SESSION_DELETE_REQUIRE_ARCHIVE_ROOT is set but empty — the archive delete guard is OFF. ' +
         'A blank value in production.env silently disables it; unset the variable or name the archive root.',
+      );
+    }
+    if (configuredRoot === undefined && envRoot !== undefined && envRoot.trim() !== '') {
+      logger.warn(
+        '[SessionCleanup] SESSION_DELETE_REQUIRE_ARCHIVE_ROOT is deprecated; set SESSION_ARCHIVE_ROOT to the archive root instead. ' +
+        'The legacy value is still honoured as an exact mirror-path override.',
       );
     }
   }
@@ -690,6 +697,7 @@ export class SessionCleanupService {
   private async deleteRuntimeFileByPath(sessionPath: string): Promise<void> {
     if (this.isPiFilePath(sessionPath) || this.isClaudeFilePath(sessionPath) || this.isAntigravityFilePath(sessionPath) || this.isDevinFilePath(sessionPath)) {
       try {
+        await archiveSessionPathBeforeDelete(sessionPath);
         await fs.unlink(sessionPath);
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
@@ -698,11 +706,11 @@ export class SessionCleanupService {
     }
     if (!sessionPath.includes('/')) {
       const claudeFile = path.join(this.config.claudeSessionDir, `${sessionPath}.jsonl`);
-      try { await fs.unlink(claudeFile); } catch (err) { if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err; }
+      try { await archiveSessionPathBeforeDelete(claudeFile); await fs.unlink(claudeFile); } catch (err) { if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err; }
       const agFile = path.join(this.config.antigravitySessionDir, `${sessionPath}.jsonl`);
-      try { await fs.unlink(agFile); } catch (err) { if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err; }
+      try { await archiveSessionPathBeforeDelete(agFile); await fs.unlink(agFile); } catch (err) { if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err; }
       const devinFile = path.join(this.config.devinSessionDir, `${sessionPath}.jsonl`);
-      try { await fs.unlink(devinFile); } catch (err) { if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err; }
+      try { await archiveSessionPathBeforeDelete(devinFile); await fs.unlink(devinFile); } catch (err) { if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err; }
     }
   }
 
@@ -755,8 +763,10 @@ export class SessionCleanupService {
         try {
           const stat = await fs.stat(sessionPath);
           if (stat.isDirectory()) {
+            await archiveSessionPathBeforeDelete(sessionPath);
             await fs.rm(sessionPath, { recursive: true, force: true });
           } else {
+            await archiveSessionPathBeforeDelete(sessionPath);
             await fs.unlink(sessionPath);
           }
         } catch (err) {
@@ -767,6 +777,7 @@ export class SessionCleanupService {
       case 'claude': {
         const jsonlFile = path.join(this.config.claudeSessionDir, `${entry.id}.jsonl`);
         try {
+          await archiveSessionPathBeforeDelete(jsonlFile);
           await fs.unlink(jsonlFile);
         } catch (err) {
           if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
@@ -776,6 +787,7 @@ export class SessionCleanupService {
       case 'antigravity': {
         const jsonlFile = path.join(this.config.antigravitySessionDir, `${entry.id}.jsonl`);
         try {
+          await archiveSessionPathBeforeDelete(jsonlFile);
           await fs.unlink(jsonlFile);
         } catch (err) {
           if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
@@ -785,7 +797,9 @@ export class SessionCleanupService {
           const logFiles = await fs.readdir(logsDir);
           for (const logFile of logFiles) {
             if (logFile.startsWith(`${entry.id}-`)) {
-              await fs.unlink(path.join(logsDir, logFile));
+              const logPath = path.join(logsDir, logFile);
+              await archiveSessionPathBeforeDelete(logPath);
+              await fs.unlink(logPath);
             }
           }
         } catch (err) {
@@ -799,6 +813,7 @@ export class SessionCleanupService {
         // extra log files).
         const devinFile = path.join(this.config.devinSessionDir, `${entry.id}.jsonl`);
         try {
+          await archiveSessionPathBeforeDelete(devinFile);
           await fs.unlink(devinFile);
         } catch (err) {
           if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;

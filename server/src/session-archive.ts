@@ -39,6 +39,8 @@ export function resolveSessionCleanupArchiveMirrorRoot(env: NodeJS.ProcessEnv = 
 export interface ArchiveBeforeDeleteOptions {
   homeDir?: string;
   env?: NodeJS.ProcessEnv;
+  /** Return true for files that must not be preserved (for example copied credentials). */
+  excludeFile?: (file: string, relativeToTarget: string) => boolean;
 }
 
 function utcStamp(date: Date): string {
@@ -114,7 +116,8 @@ async function archiveOneFile(file: string, mirrorRoot: string, homeDir: string)
     if (existing) {
       if (existing.ino === source.ino && existing.dev === source.dev) return true;
       const previous = await nextPreviousPath(dest);
-      await fs.rename(dest, previous);
+      await fs.link(dest, previous);
+      await fs.unlink(dest);
       logger.info(`[SessionArchive] preserved existing archived file as ${previous}`);
     }
 
@@ -147,8 +150,9 @@ export async function archiveSessionPathBeforeDelete(
   target: string,
   options: ArchiveBeforeDeleteOptions = {},
 ): Promise<boolean> {
-  const homeDir = path.resolve(options.homeDir ?? os.homedir());
-  const mirrorRoot = resolveSessionArchiveMirrorRoot(options.env ?? process.env);
+  const env = options.env ?? process.env;
+  const homeDir = path.resolve(options.homeDir ?? nonEmpty(env.HOME) ?? os.homedir());
+  const mirrorRoot = resolveSessionArchiveMirrorRoot(env);
   let stat;
   try {
     stat = await fs.lstat(target);
@@ -160,7 +164,8 @@ export async function archiveSessionPathBeforeDelete(
 
   if (stat.isDirectory()) {
     try {
-      const files = await walkRegularFiles(target);
+      const files = (await walkRegularFiles(target))
+        .filter((file) => !options.excludeFile?.(file, path.relative(target, file)));
       let archived = true;
       for (const file of files) {
         archived = (await archiveOneFile(file, mirrorRoot, homeDir)) && archived;

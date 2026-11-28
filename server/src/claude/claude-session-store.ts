@@ -6,6 +6,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { archiveSessionPathBeforeDelete } from '../session-archive.js';
 
 // ClaudeMessageEntry moved to @pi-web-ui/session-core (command-centre step 1a).
 import type { ClaudeMessageEntry } from '@pi-web-ui/session-core/readers';
@@ -108,6 +109,7 @@ export class ClaudeSessionStore {
    */
   async deleteSession(sessionId: string): Promise<void> {
     try {
+      await archiveSessionPathBeforeDelete(this.getFilePath(sessionId));
       await fs.unlink(this.getFilePath(sessionId));
     } catch (err) {
       if (!isNotFound(err)) throw err;

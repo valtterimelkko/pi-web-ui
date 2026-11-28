@@ -154,6 +154,7 @@ import {
 import { AdmissionCapacityError, AdmissionController, admissionRefusalFields, admissionRefusalHttpStatus } from '../admission-controller.js';
 import { BoundedControlLane, ControlLaneFullError } from '../control-lane.js';
 import { SessionDisposalRegistry } from '../session-disposal.js';
+import { archiveSessionPathBeforeDelete } from '../../session-archive.js';
 import { RuntimeOpError } from './batch-helpers.js';
 import {
   assertPiModelAllowed,
@@ -3454,8 +3455,10 @@ export function createSessionRoutes(deps: SessionRoutesDeps) {
         try {
           const s = await stat(entry.path);
           if (s.isDirectory()) {
+            await archiveSessionPathBeforeDelete(entry.path);
             await rm(entry.path, { recursive: true, force: true });
           } else {
+            await archiveSessionPathBeforeDelete(entry.path);
             await unlink(entry.path);
           }
         } catch (err) {
@@ -3466,6 +3469,7 @@ export function createSessionRoutes(deps: SessionRoutesDeps) {
       case 'claude': {
         const jsonlFile = path.join(claudeSessionDir, `${entry.id}.jsonl`);
         try {
+          await archiveSessionPathBeforeDelete(jsonlFile);
           await unlink(jsonlFile);
         } catch (err) {
           if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
@@ -3475,6 +3479,7 @@ export function createSessionRoutes(deps: SessionRoutesDeps) {
       case 'antigravity': {
         const jsonlFile = path.join(antigravitySessionDir, `${entry.id}.jsonl`);
         try {
+          await archiveSessionPathBeforeDelete(jsonlFile);
           await unlink(jsonlFile);
         } catch (err) {
           if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
@@ -3484,7 +3489,9 @@ export function createSessionRoutes(deps: SessionRoutesDeps) {
           const logFiles = await readdir(logsDir);
           for (const logFile of logFiles) {
             if (logFile.startsWith(`${entry.id}-`)) {
-              await unlink(path.join(logsDir, logFile));
+              const logPath = path.join(logsDir, logFile);
+              await archiveSessionPathBeforeDelete(logPath);
+              await unlink(logPath);
             }
           }
         } catch (err) {
@@ -8606,6 +8613,7 @@ export function createSessionRoutes(deps: SessionRoutesDeps) {
         } catch (error) {
           multiSessionManager.unsubscribeClient(internalClientId, status.sessionPath);
           await multiSessionManager.disposeLoadedSession?.(status.sessionPath);
+          await archiveSessionPathBeforeDelete(status.sessionPath);
           await unlink(status.sessionPath).catch(() => undefined);
           await sessionRegistry.delete(status.sessionId);
           throw error;

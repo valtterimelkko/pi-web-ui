@@ -1,5 +1,6 @@
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { archiveSessionPathBeforeDelete } from '../session-archive.js';
 import { randomUUID } from 'node:crypto';
 import { assertCommandCodeEffort, type CommandCodeEffort, type CommandCodeRuntimeModel } from './command-code-model-catalog.js';
 
@@ -231,7 +232,7 @@ export class CommandCodeSessionStore {
     // Otherwise an update already queued before this call can rename a stale
     // snapshot back into existence after the unlink.
     await this.enqueuePersistence(async () => {
-      try { await unlink(this.recordPath(sessionId)); } catch (error) {
+      try { await archiveSessionPathBeforeDelete(this.recordPath(sessionId)); await unlink(this.recordPath(sessionId)); } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
     });

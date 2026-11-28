@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import type { NormalizedEvent } from '@pi-web-ui/shared';
 import type { CommandCodeReplayCoalesceStats } from './command-code-replay-projection.js';
@@ -96,7 +96,15 @@ export class CommandCodeEventJournal {
 
   async clear(sessionId: string): Promise<void> {
     const filename = this.filePath(validateSessionId(sessionId));
-    await writeFile(filename, '', { encoding: 'utf8', mode: 0o600 });
+    try {
+      await unlink(filename);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+
+  pathFor(sessionId: string): string {
+    return this.filePath(validateSessionId(sessionId));
   }
 
   /** Bounded read of journal size and event count for observability. */

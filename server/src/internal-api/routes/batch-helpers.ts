@@ -18,6 +18,7 @@ import type { DevinService } from '../../devin/devin-service.js';
 import type { CommandCodeEffort } from '../../command-code/command-code-model-catalog.js';
 import type { BatchCreateEntry, SessionRuntime } from '../types.js';
 import { unlink } from 'fs/promises';
+import { archiveSessionPathBeforeDelete } from '../../session-archive.js';
 import { config } from '../../config.js';
 import { ErrorCode } from '../error-codes.js';
 import { resolveDevinCreateModel, type DevinModelEntry } from '../../devin/devin-models.js';
@@ -215,6 +216,7 @@ export async function createOneSession(params: {
         } catch (error) {
           deps.multiSessionManager.unsubscribeClient(deps.internalClientId, status.sessionPath);
           await deps.multiSessionManager.disposeLoadedSession(status.sessionPath);
+          await archiveSessionPathBeforeDelete(status.sessionPath);
           await unlink(status.sessionPath).catch(() => undefined);
           await deps.sessionRegistry.delete(status.sessionId);
           throw new RuntimeOpError(
@@ -232,6 +234,7 @@ export async function createOneSession(params: {
       } catch (error) {
         deps.multiSessionManager.unsubscribeClient(deps.internalClientId, status.sessionPath);
         await deps.multiSessionManager.disposeLoadedSession(status.sessionPath);
+        await archiveSessionPathBeforeDelete(status.sessionPath);
         await unlink(status.sessionPath).catch(() => undefined);
         await deps.sessionRegistry.delete(status.sessionId);
         if (error instanceof PiProviderNotAllowedError) {

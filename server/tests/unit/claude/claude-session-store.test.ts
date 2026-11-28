@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, rm } from 'fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'fs/promises';
 import { tmpdir } from 'os';
+import os from 'os';
 import { join } from 'path';
 import { ClaudeSessionStore, type ClaudeMessageEntry } from '../../../src/claude/claude-session-store.js';
 
@@ -112,6 +113,28 @@ describe('ClaudeSessionStore', () => {
 
     await store.deleteSession(SESSION_ID);
     expect(await store.sessionExists(SESSION_ID)).toBe(false);
+  });
+
+  it('deleteSession hardlinks the JSONL into the session archive mirror before unlinking it', async () => {
+    await store.initSession(SESSION_ID, CLAUDE_SESSION_ID, '/cwd', 'sonnet');
+    const archiveRoot = await mkdtemp(join(tmpdir(), 'recovery-pwuarch-claude-store-archive-'));
+    await mkdir(join(archiveRoot, 'mirror'), { recursive: true });
+    const originalHome = process.env.HOME;
+    const originalArchiveRoot = process.env.SESSION_ARCHIVE_ROOT;
+    process.env.HOME = os.tmpdir();
+    process.env.SESSION_ARCHIVE_ROOT = archiveRoot;
+    try {
+      await store.deleteSession(SESSION_ID);
+      expect(await store.sessionExists(SESSION_ID)).toBe(false);
+      const archived = join(archiveRoot, 'mirror', `${tempDir.slice(tmpdir().length + 1)}`, `${SESSION_ID}.jsonl`);
+      expect(await readFile(archived, 'utf-8')).toContain(CLAUDE_SESSION_ID);
+    } finally {
+      if (originalHome === undefined) delete process.env.HOME;
+      else process.env.HOME = originalHome;
+      if (originalArchiveRoot === undefined) delete process.env.SESSION_ARCHIVE_ROOT;
+      else process.env.SESSION_ARCHIVE_ROOT = originalArchiveRoot;
+      await rm(archiveRoot, { recursive: true, force: true });
+    }
   });
 
   it('deleteSession does not throw if session does not exist', async () => {

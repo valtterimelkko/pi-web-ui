@@ -33,6 +33,7 @@ import {
   describeCommandCodeReplayCoalesce,
 } from './command-code-replay-projection.js';
 import { CommandCodeEventJournal, type CommandCodeJournalStats, type CommandCodeReplayProjectionSnapshot } from './command-code-event-journal.js';
+import { archiveSessionPathBeforeDelete } from '../session-archive.js';
 import {
   CommandCodeProcessRunner,
   type CommandCodeProcessRunInput,
@@ -660,8 +661,15 @@ export class CommandCodeService {
       if (effortMutation) await effortMutation;
       this.pinClaims.delete(sessionId);
       this.apiObservers.delete(sessionId);
+      await archiveSessionPathBeforeDelete(this.journal.pathFor(sessionId));
       await this.journal.clear(sessionId).catch(() => undefined);
-      if (this.ownsProcessRunner) await rm(path.join(this.config.nativeHomeDir, sessionId), { recursive: true, force: true }).catch(() => undefined);
+      if (this.ownsProcessRunner) {
+        const nativeHome = path.join(this.config.nativeHomeDir, sessionId);
+        await archiveSessionPathBeforeDelete(nativeHome, {
+          excludeFile: (file) => ['auth.json', 'models.json', 'credentials.json'].includes(path.basename(file).toLowerCase()),
+        });
+        await rm(nativeHome, { recursive: true, force: true }).catch(() => undefined);
+      }
       const deleted = await this.store.delete(sessionId);
       if (deleted) await this.sessionRegistry?.delete(sessionId).catch(() => undefined);
       return deleted;

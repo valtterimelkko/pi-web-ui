@@ -29,6 +29,7 @@ import {
   type SnapshotDiff,
 } from './pi-openrouter-refresh.js';
 import { createLogger } from '../logging/logger.js';
+import { archiveSessionPathBeforeDelete } from '../session-archive.js';
 import { emitSessionShutdown, SESSION_SHUTDOWN_TIMEOUT_MS } from './session-shutdown.js';
 import {
   placementForSpawn,
@@ -753,6 +754,7 @@ export class PiService {
 
   async deleteSession(sessionPath: string): Promise<void> {
     const fs = await import('fs/promises');
+    await archiveSessionPathBeforeDelete(sessionPath);
     await fs.unlink(sessionPath);
   }
 

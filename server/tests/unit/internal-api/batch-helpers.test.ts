@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import fs from 'fs/promises';
+import os from 'os';
+import path from 'path';
 import { createOneSession } from '../../../src/internal-api/routes/batch-helpers.js';
 
 function makeDeps() {
@@ -52,8 +55,8 @@ describe('Command Code batch session creation', () => {
   });
 });
 
-function makePiDeps(options: { setModelRejects?: string; resolved?: { provider: string; id: string } } = {}) {
-  const sessionPath = '/tmp/pi-sessions/session-a.jsonl';
+function makePiDeps(options: { setModelRejects?: string; resolved?: { provider: string; id: string }; sessionPath?: string } = {}) {
+  const sessionPath = options.sessionPath ?? '/tmp/pi-sessions/session-a.jsonl';
   const multiSessionManager = {
     createAndSubscribe: vi.fn(async () => ({ sessionId: 'pi-session-a', sessionPath })),
     getAgentSession: vi.fn(() => ({ model: options.resolved ?? { provider: 'openai-codex', id: 'gpt-5.6-sol' }, setThinkingLevel: vi.fn() })),
@@ -103,6 +106,40 @@ describe('Pi batch session creation (defect 9: truthful model application)', () 
     expect(multiSessionManager.unsubscribeClient).toHaveBeenCalled();
     expect(multiSessionManager.disposeLoadedSession).toHaveBeenCalled();
     expect(sessionRegistry.delete).toHaveBeenCalledWith('pi-session-a');
+  });
+
+  it('archives the half-created Pi session file before rollback unlinking it', async () => {
+    const scratch = await fs.mkdtemp(path.join(os.tmpdir(), 'recovery-pwuarch-batch-rollback-'));
+    const home = path.join(scratch, 'home');
+    const archiveRoot = path.join(scratch, 'archive');
+    const sessionPath = path.join(home, '.pi/agent/sessions/--tmp--/session.jsonl');
+    await fs.mkdir(path.dirname(sessionPath), { recursive: true });
+    await fs.mkdir(path.join(archiveRoot, 'mirror'), { recursive: true });
+    await fs.writeFile(sessionPath, '{"type":"session"}\n', 'utf-8');
+    const originalHome = process.env.HOME;
+    const originalArchiveRoot = process.env.SESSION_ARCHIVE_ROOT;
+    process.env.HOME = home;
+    process.env.SESSION_ARCHIVE_ROOT = archiveRoot;
+    try {
+      const { deps } = makePiDeps({
+        sessionPath,
+        setModelRejects: 'Invalid model ID format: gpt-5.6-sol. Expected "provider/model-name"',
+      });
+
+      await expect(createOneSession({
+        deps,
+        entry: { runtime: 'pi', cwd: '/tmp', model: 'gpt-5.6-sol' },
+      })).rejects.toMatchObject({ code: 'MODEL_NOT_APPLIED' });
+
+      await expect(fs.stat(sessionPath)).rejects.toThrow();
+      expect(await fs.readFile(path.join(archiveRoot, 'mirror', path.relative(home, sessionPath)), 'utf-8')).toBe('{"type":"session"}\n');
+    } finally {
+      if (originalHome === undefined) delete process.env.HOME;
+      else process.env.HOME = originalHome;
+      if (originalArchiveRoot === undefined) delete process.env.SESSION_ARCHIVE_ROOT;
+      else process.env.SESSION_ARCHIVE_ROOT = originalArchiveRoot;
+      await fs.rm(scratch, { recursive: true, force: true });
+    }
   });
 
   it('returns the RESOLVED model as model and echoes the request as modelSelector', async () => {

@@ -1,4 +1,4 @@
-import { lstat, mkdir, mkdtemp, readlink, readFile, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readlink, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -314,12 +314,61 @@ describe('Command Code service', () => {
       sessionRegistry: registry as any,
     });
     await service.init();
-    const created = await service.createSession({ cwd, model: 'qwen/qwen3.8-max' });
-    expect(registry.upsert).toHaveBeenCalled();
-    expect(await service.deleteSession(created.sessionId)).toBe(true);
-    expect(await service.getSession(created.sessionId)).toBeUndefined();
-    expect(registry.delete).toHaveBeenCalledWith(created.sessionId);
-    await expect(service.getReplayEvents(created.sessionId)).rejects.toThrow(CommandCodeRuntimeError);
+    const archiveRoot = await mkdtemp(path.join(os.tmpdir(), 'recovery-pwuarch-command-code-archive-'));
+    await mkdir(path.join(archiveRoot, 'mirror'), { recursive: true });
+    vi.stubEnv('HOME', os.tmpdir());
+    vi.stubEnv('SESSION_ARCHIVE_ROOT', archiveRoot);
+    try {
+      const created = await service.createSession({ cwd, model: 'qwen/qwen3.8-max' });
+      await service.sendPrompt(created.sessionId, 'say ok', () => undefined, () => undefined);
+      expect(registry.upsert).toHaveBeenCalled();
+      expect(await service.deleteSession(created.sessionId)).toBe(true);
+      expect(await service.getSession(created.sessionId)).toBeUndefined();
+      expect(registry.delete).toHaveBeenCalledWith(created.sessionId);
+      await expect(service.getReplayEvents(created.sessionId)).rejects.toThrow(CommandCodeRuntimeError);
+      const journalMirror = path.join(archiveRoot, 'mirror', path.relative(os.tmpdir(), path.join(root, 'events', `${created.sessionId}.jsonl`)));
+      const recordMirror = path.join(archiveRoot, 'mirror', path.relative(os.tmpdir(), path.join(root, 'sessions', `${created.sessionId}.json`)));
+      expect(await readFile(journalMirror, 'utf8')).toContain('message_update');
+      expect(await readFile(recordMirror, 'utf8')).toContain(created.sessionId);
+      await expect(stat(path.join(root, 'events', `${created.sessionId}.jsonl`))).rejects.toThrow();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('archives the per-session native home before recursive deletion', async () => {
+    const fakeHome = await mkdtemp(path.join(os.tmpdir(), 'recovery-pwuarch-command-code-home-'));
+    const archiveRoot = path.join(fakeHome, 'archive');
+    await mkdir(path.join(archiveRoot, 'mirror'), { recursive: true });
+    const root = path.join(fakeHome, 'command-code-state');
+    const cwd = path.join(fakeHome, 'cwd');
+    await mkdir(cwd, { recursive: true });
+    vi.stubEnv('HOME', fakeHome);
+    vi.stubEnv('SESSION_ARCHIVE_ROOT', archiveRoot);
+    try {
+      const service = new CommandCodeService({
+        config: { enabled: true, executablePath: '/opt/bin/cmd', stateDir: root, allowedCwdRoots: [cwd] },
+        discover: async () => ({ version: '1.23.2', models: ['qwen/qwen3.8-max'], ambiguous: [] }),
+        checkExecutable: false,
+      });
+      await service.init();
+      const created = await service.createSession({ cwd, model: 'qwen/qwen3.8-max' });
+      const nativeTranscript = path.join(root, 'native-home', created.sessionId, '.commandcode', 'projects', '-x', 'native.jsonl');
+      await mkdir(path.dirname(nativeTranscript), { recursive: true });
+      await writeFile(nativeTranscript, '{"native":true}\n');
+      const copiedAuth = path.join(root, 'native-home', created.sessionId, '.commandcode', 'auth.json');
+      await mkdir(path.dirname(copiedAuth), { recursive: true });
+      await writeFile(copiedAuth, '{}\n');
+
+      expect(await service.deleteSession(created.sessionId)).toBe(true);
+
+      await expect(stat(path.join(root, 'native-home', created.sessionId))).rejects.toThrow();
+      const mirrored = path.join(archiveRoot, 'mirror', path.relative(fakeHome, nativeTranscript));
+      expect(await readFile(mirrored, 'utf8')).toBe('{"native":true}\n');
+      await expect(stat(path.join(archiveRoot, 'mirror', path.relative(fakeHome, copiedAuth)))).rejects.toThrow();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('treats a stored session as accessible while its cwd stays within the allowed roots', async () => {

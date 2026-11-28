@@ -5,6 +5,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
 import { createSessionRoutes } from '../../../src/internal-api/routes/sessions.js';
+import { setLogTap } from '../../../src/logging/logger.js';
 
 function createJsonReq(method: string, url: string, body?: unknown): IncomingMessage {
   const req = new PassThrough() as IncomingMessage;
@@ -80,9 +81,14 @@ function createSSERes(): ServerResponse & { chunks: string[]; isClosed: boolean;
 
 describe('createSessionRoutes — DELETE file cleanup', () => {
   let dir: string;
+  let homeDir: string;
+  let archiveRoot: string;
+  let mirrorRoot: string;
   let piDir: string;
   let claudeDir: string;
   let antigravityDir: string;
+  let originalHome: string | undefined;
+  let originalArchiveRoot: string | undefined;
   let registry: any;
   let claudeService: any;
   let opencodeService: any;
@@ -91,10 +97,18 @@ describe('createSessionRoutes — DELETE file cleanup', () => {
   let piService: any;
 
   beforeEach(async () => {
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pi-delete-routes-'));
-    piDir = path.join(dir, 'pi-sessions');
-    claudeDir = path.join(dir, 'claude-sessions');
-    antigravityDir = path.join(dir, 'antigravity-sessions');
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'recovery-pwuarch-pi-delete-routes-'));
+    homeDir = path.join(dir, 'home');
+    archiveRoot = path.join(dir, 'archive');
+    mirrorRoot = path.join(archiveRoot, 'mirror');
+    piDir = path.join(homeDir, 'pi-sessions');
+    claudeDir = path.join(homeDir, 'claude-sessions');
+    antigravityDir = path.join(homeDir, 'antigravity-sessions');
+    await fs.mkdir(mirrorRoot, { recursive: true });
+    originalHome = process.env.HOME;
+    originalArchiveRoot = process.env.SESSION_ARCHIVE_ROOT;
+    process.env.HOME = homeDir;
+    process.env.SESSION_ARCHIVE_ROOT = archiveRoot;
 
     registry = {
       get: vi.fn(),
@@ -146,6 +160,11 @@ describe('createSessionRoutes — DELETE file cleanup', () => {
   });
 
   afterEach(async () => {
+    setLogTap(null);
+    if (originalHome === undefined) delete process.env.HOME;
+    else process.env.HOME = originalHome;
+    if (originalArchiveRoot === undefined) delete process.env.SESSION_ARCHIVE_ROOT;
+    else process.env.SESSION_ARCHIVE_ROOT = originalArchiveRoot;
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 30 });
   });
 
@@ -214,16 +233,20 @@ describe('createSessionRoutes — DELETE file cleanup', () => {
     expect(res.statusCode).toBe(200);
     expect(json(res)).toMatchObject({ success: true });
     await expect(fs.stat(sessionFile)).rejects.toThrow();
+    const archived = path.join(mirrorRoot, path.relative(homeDir, sessionFile));
+    await expect(fs.stat(archived)).resolves.toBeDefined();
+    expect(await fs.readFile(archived, 'utf-8')).toBe('{"type":"session","id":"pi-session-1"}\n');
     expect(multiSessionManager.disposeLoadedSession).toHaveBeenCalledWith(sessionFile);
     expect(registry.delete).toHaveBeenCalledWith(sessionId);
   });
 
-  it('deletes a Pi session directory on DELETE', async () => {
+  it('deletes a Pi session directory on DELETE after archiving every file in it', async () => {
     const sessionId = 'pi-dir-session';
     const sessionDir = path.join(piDir, '--root--');
     const sessionFile = path.join(sessionDir, '2026-03-01T00-00-00-000Z_old.jsonl');
-    await fs.mkdir(sessionDir, { recursive: true });
+    await fs.mkdir(path.join(sessionDir, 'nested'), { recursive: true });
     await fs.writeFile(sessionFile, '{"type":"session","id":"pi-dir-session"}\n', 'utf-8');
+    await fs.writeFile(path.join(sessionDir, 'nested', 'sidecar.json'), '{}\n', 'utf-8');
 
     registry.get.mockResolvedValue({
       id: sessionId,
@@ -240,10 +263,13 @@ describe('createSessionRoutes — DELETE file cleanup', () => {
     expect(res.statusCode).toBe(200);
     expect(json(res)).toMatchObject({ success: true });
     await expect(fs.stat(sessionDir)).rejects.toThrow();
+    for (const live of [sessionFile, path.join(sessionDir, 'nested', 'sidecar.json')]) {
+      await expect(fs.stat(path.join(mirrorRoot, path.relative(homeDir, live)))).resolves.toBeDefined();
+    }
     expect(registry.delete).toHaveBeenCalledWith(sessionId);
   });
 
-  it('deletes a Claude session JSONL on DELETE', async () => {
+  it('deletes a Claude session JSONL on DELETE after archiving it', async () => {
     const sessionId = 'claude-session-1';
     const jsonlFile = path.join(claudeDir, `${sessionId}.jsonl`);
     await fs.mkdir(claudeDir, { recursive: true });
@@ -264,10 +290,11 @@ describe('createSessionRoutes — DELETE file cleanup', () => {
     expect(res.statusCode).toBe(200);
     expect(json(res)).toMatchObject({ success: true });
     await expect(fs.stat(jsonlFile)).rejects.toThrow();
+    expect(await fs.readFile(path.join(mirrorRoot, path.relative(homeDir, jsonlFile)), 'utf-8')).toBe('claude data');
     expect(registry.delete).toHaveBeenCalledWith(sessionId);
   });
 
-  it('deletes an Antigravity session JSONL and agy logs on DELETE', async () => {
+  it('deletes an Antigravity session JSONL and agy logs on DELETE after archiving them', async () => {
     const sessionId = 'antigravity-session-1';
     const jsonlFile = path.join(antigravityDir, `${sessionId}.jsonl`);
     const logsDir = path.join(antigravityDir, 'agy-logs');
@@ -295,7 +322,38 @@ describe('createSessionRoutes — DELETE file cleanup', () => {
     await expect(fs.stat(jsonlFile)).rejects.toThrow();
     await expect(fs.stat(logFile)).rejects.toThrow();
     await expect(fs.stat(otherLogFile)).resolves.toBeDefined();
+    expect(await fs.readFile(path.join(mirrorRoot, path.relative(homeDir, jsonlFile)), 'utf-8')).toBe('turn');
+    expect(await fs.readFile(path.join(mirrorRoot, path.relative(homeDir, logFile)), 'utf-8')).toBe('agy output');
+    await expect(fs.stat(path.join(mirrorRoot, path.relative(homeDir, otherLogFile)))).rejects.toThrow();
     expect(registry.delete).toHaveBeenCalledWith(sessionId);
+  });
+
+  it('still deletes when the archive mirror root is missing, logging a warning', async () => {
+    const sessionId = 'missing-archive-claude';
+    const jsonlFile = path.join(claudeDir, `${sessionId}.jsonl`);
+    await fs.mkdir(claudeDir, { recursive: true });
+    await fs.writeFile(jsonlFile, 'claude data', 'utf-8');
+    process.env.SESSION_ARCHIVE_ROOT = path.join(dir, 'archive-root-that-does-not-exist');
+    registry.get.mockResolvedValue({
+      id: sessionId,
+      sdkType: 'claude',
+      path: jsonlFile,
+      cwd: '/root/proj',
+      status: 'idle',
+    });
+    const records: Array<{ level: string; msg: string; component: string }> = [];
+    setLogTap((record) => records.push(record));
+
+    const routes = makeRoutes();
+    const res = createMockRes();
+    await routes.handleDeleteSession(createJsonReq('DELETE', `/api/v1/sessions/${sessionId}`), res, sessionId);
+
+    expect(res.statusCode).toBe(200);
+    await expect(fs.stat(jsonlFile)).rejects.toThrow();
+    await expect(fs.stat(path.join(process.env.SESSION_ARCHIVE_ROOT, 'mirror'))).rejects.toThrow();
+    const warning = records.find((record) => record.level === 'warn' && record.component === 'SessionArchive');
+    expect(warning).toBeDefined();
+    expect(String(warning?.msg)).toContain('archive root is missing');
   });
 
   it('returns success when files are already missing', async () => {
