@@ -371,6 +371,38 @@ describe('Command Code service', () => {
     }
   });
 
+  it('archives an invalid session native home before startup cleanup removes it', async () => {
+    const fakeHome = await mkdtemp(path.join(os.tmpdir(), 'recovery-pwuarch-command-code-invalid-home-'));
+    const archiveRoot = path.join(fakeHome, 'archive');
+    await mkdir(path.join(archiveRoot, 'mirror'), { recursive: true });
+    const root = path.join(fakeHome, 'command-code-state');
+    const cwd = path.join(fakeHome, 'cwd');
+    const invalidId = 'invalidbutvalidchars';
+    const nativeTranscript = path.join(root, 'native-home', invalidId, '.commandcode', 'projects', '-x', 'native.jsonl');
+    await mkdir(path.join(root, 'sessions'), { recursive: true });
+    await writeFile(path.join(root, 'sessions', `${invalidId}.json`), '{}\n');
+    await mkdir(path.dirname(nativeTranscript), { recursive: true });
+    await writeFile(nativeTranscript, '{"native":true}\n');
+    await mkdir(cwd, { recursive: true });
+    vi.stubEnv('HOME', fakeHome);
+    vi.stubEnv('SESSION_ARCHIVE_ROOT', archiveRoot);
+    try {
+      const service = new CommandCodeService({
+        config: { enabled: true, executablePath: '/opt/bin/cmd', stateDir: root, allowedCwdRoots: [cwd] },
+        discover: async () => ({ version: '1.23.2', models: ['qwen/qwen3.8-max'], ambiguous: [] }),
+        checkExecutable: false,
+      });
+
+      await service.init();
+
+      await expect(stat(path.join(root, 'native-home', invalidId))).rejects.toThrow();
+      const mirrored = path.join(archiveRoot, 'mirror', path.relative(fakeHome, nativeTranscript));
+      expect(await readFile(mirrored, 'utf8')).toBe('{"native":true}\n');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('treats a stored session as accessible while its cwd stays within the allowed roots', async () => {
     const { cwd, service } = await harness();
     await service.init();

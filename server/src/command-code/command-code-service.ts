@@ -210,7 +210,11 @@ export class CommandCodeService {
     await this.store.init();
     await this.provisionGoalMod();
     for (const invalidSessionId of this.store.listInvalidSessionIds()) {
-      await rm(path.join(this.config.nativeHomeDir, invalidSessionId), { recursive: true, force: true }).catch(() => undefined);
+      const nativeHome = path.join(this.config.nativeHomeDir, invalidSessionId);
+      await archiveSessionPathBeforeDelete(nativeHome, {
+        excludeFile: (file) => ['auth.json', 'models.json', 'credentials.json'].includes(path.basename(file).toLowerCase()),
+      });
+      await rm(nativeHome, { recursive: true, force: true }).catch(() => undefined);
     }
     await this.store.reconcileAfterRestart();
     if (!this.config.enabled) {
