@@ -10,7 +10,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
  * patches, no deep private imports; the package `exports` map is the boundary).
  *
  * `resolveSdkAliasMap()` replicates the SDK's private `getAliases()`
- * (`dist/core/extensions/loader.js`, validated 1.5.0; the 1.2.0 map plus the
+ * (`dist/core/extensions/loader.js`, validated 1.5.0 and re-validated at every
+ * pin bump since — 1.7.0 ships a `loader.js` and `pi-ai-extension-view.js`
+ * byte-identical to 1.6.1; the 1.2.0 map plus the
  * `pi-ai/models` subpath, 1.4.0 #11156, with the pi-ai root and `/compat`
  * pointing at an extension view since 1.5.0 — see `pi-ai-extension-view.cts`):
  * every alias target is resolved
@@ -30,7 +32,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
  */
 
 /** The only SDK minor this module's alias map and override were validated against. */
-export const VALIDATED_SDK_VERSION = '1.6.1';
+export const VALIDATED_SDK_VERSION = '1.7.0';
 
 export class ExtensionImporterError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
