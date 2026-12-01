@@ -33,7 +33,7 @@ async function main(): Promise<void> {
   const { AntigravityService } = await import('../server/src/antigravity/antigravity-service.js');
   const goal = await import('../server/src/internal-api/goal/antigravity-goal.js');
   const svc = new AntigravityService({ registryPath: path.join(root, 'registry.json') });
-  const { sessionId } = await svc.createSession(work, 'gemini-3.8-flash-low');
+  const { sessionId } = await svc.createSession(work, 'gemini-4-hydrogen-low');
   out({ scenario, sessionId, work, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => /^ANTIGRAVITY_(STALL|TOOL_STALL|PROMPT)/.test(k))) });
 
   const turn = (prompt: string) =>

@@ -824,7 +824,7 @@ export const config: ServerConfig = {
   opencodeStorageDir: process.env.OPENCODE_STORAGE_DIR || path.join(os.homedir(), '.local', 'share', 'opencode', 'storage'),
   antigravityNativeConversationsDir: process.env.ANTIGRAVITY_NATIVE_CONVERSATIONS_DIR || path.join(os.homedir(), '.gemini', 'antigravity-cli', 'conversations'),
   antigravityNativeDesktopConversationsDir: process.env.ANTIGRAVITY_NATIVE_DESKTOP_CONVERSATIONS_DIR || path.join(os.homedir(), '.gemini', 'antigravity', 'conversations'),
-  antigravityDefaultModel: process.env.ANTIGRAVITY_DEFAULT_MODEL || 'Gemini 3.8 Flash (Medium)',
+  antigravityDefaultModel: process.env.ANTIGRAVITY_DEFAULT_MODEL || 'Gemini 4 Hydrogen (Medium)',
   antigravityPromptTimeoutMs: parseInt(process.env.ANTIGRAVITY_PROMPT_TIMEOUT_MS || '3600000', 10),
   antigravityIdleTimeoutMs: parseInt(process.env.ANTIGRAVITY_IDLE_TIMEOUT_MS || '1800000', 10),
   antigravityMaxSessions: parseInt(process.env.ANTIGRAVITY_MAX_SESSIONS || '4', 10),

@@ -1478,8 +1478,9 @@ export class AntigravityService {
       } catch {
         // Conservative fallback when `agy models` cannot run: current-generation
         // entries with empty thinkingLevels (derivation needs real sibling data).
-        // Mirrors the live catalogue read 2026-11-09 (agy 1.5.3): the 4.6 Claude
-        // entries left; Claude/GPT group is Sonnet/Opus 5.5 siblings + GPT-OSS.
+        // Mirrors the live catalogue read 2026-12-01: Gemini 3.8 Flash and Gemini 4
+        // Argon have left Antigravity; Claude/GPT group is Sonnet/Opus 5.5 siblings
+        // + GPT-OSS.
         models = toCatalogEntries(
           parseAgyModelsOutput(
             [
@@ -1491,12 +1492,9 @@ export class AntigravityService {
               'gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)',
               'gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)',
               'gemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (XHigh)',
-              'gemini-4-argon-low\tGemini 4 Argon (Low)',
-              'gemini-4-argon-medium\tGemini 4 Argon (Medium)',
-              'gemini-4-argon-high\tGemini 4 Argon (High)',
-              'gemini-3.8-flash-low\tGemini 3.8 Flash (Low)',
-              'gemini-3.8-flash-medium\tGemini 3.8 Flash (Medium)',
-              'gemini-3.8-flash-high\tGemini 3.8 Flash (High)',
+              'gemini-4-carbon-low\tGemini 4 Carbon (Low)',
+              'gemini-4-carbon-medium\tGemini 4 Carbon (Medium)',
+              'gemini-4-carbon-high\tGemini 4 Carbon (High)',
               'claude-sonnet-5-5-low\tClaude Sonnet 5.5 (Low)',
               'claude-sonnet-5-5-medium\tClaude Sonnet 5.5 (Medium)',
               'claude-sonnet-5-5-high\tClaude Sonnet 5.5 (High)',
