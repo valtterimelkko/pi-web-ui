@@ -195,7 +195,7 @@ All config lives in `server/src/config.ts`:
 | `antigravityEnabled` | `true` | `ANTIGRAVITY_ENABLED` |
 | `antigravityStreamMode` | `true` | `ANTIGRAVITY_STREAM_MODE` (`false` = legacy text mode) |
 | `antigravitySessionDir` | `~/.pi-web-ui/antigravity-sessions` | `ANTIGRAVITY_SESSION_DIR` |
-| `antigravityDefaultModel` | `'Gemini 3.5 Flash (Medium)'` | `ANTIGRAVITY_DEFAULT_MODEL` |
+| `antigravityDefaultModel` | `'Gemini 4 Hydrogen (Medium)'` | `ANTIGRAVITY_DEFAULT_MODEL` |
 | `antigravityPromptTimeoutMs` | `3600000` (60m; runaway backstop) | `ANTIGRAVITY_PROMPT_TIMEOUT_MS` |
 | `antigravityIdleTimeoutMs` | `1800000` (30m) | `ANTIGRAVITY_IDLE_TIMEOUT_MS` |
 | `antigravityMaxSessions` | `4` | `ANTIGRAVITY_MAX_SESSIONS` |
