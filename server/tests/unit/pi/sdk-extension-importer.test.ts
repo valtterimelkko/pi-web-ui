@@ -198,7 +198,8 @@ describe('B1.2b SDK alias map', () => {
     expect(() => resolveSdkAliasMap({ sdkVersion: () => '1.5.2' })).toThrow(ExtensionImporterError);
     expect(() => resolveSdkAliasMap({ sdkVersion: () => '1.6.0' })).toThrow(ExtensionImporterError);
     expect(() => resolveSdkAliasMap({ sdkVersion: () => '1.6.1' })).toThrow(ExtensionImporterError);
-    expect(() => resolveSdkAliasMap({ sdkVersion: () => '1.7.0' })).not.toThrow();
+    expect(() => resolveSdkAliasMap({ sdkVersion: () => '1.7.0' })).toThrow(ExtensionImporterError);
+    expect(() => resolveSdkAliasMap({ sdkVersion: () => '1.8.0' })).not.toThrow();
   });
 
   it('degrades as a typed error when an alias target cannot be resolved', () => {
