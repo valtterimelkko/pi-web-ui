@@ -98,6 +98,34 @@ describe('classifyAgyError — reset time (only when the text says so)', () => {
       .toBe('2026-11-22T00:05:00.000Z');
   });
 
+  it('parses agy 1.5 "Resets in <Go duration>" wording (single and compound units)', () => {
+    expect(classifyAgyError(`${QUOTA} You have exhausted your capacity. Resets in 4m42s.`, { now: () => NOW }).resetAt)
+      .toBe('2026-11-22T00:04:42.000Z');
+    expect(classifyAgyError(`${QUOTA} Resets in 1h30m.`, { now: () => NOW }).resetAt)
+      .toBe('2026-11-22T01:30:00.000Z');
+    expect(classifyAgyError(`${QUOTA} Resets in 45s`, { now: () => NOW }).resetAt)
+      .toBe('2026-11-22T00:00:45.000Z');
+  });
+
+  it('parses JSON and Go-map quotaResetDelay / retryDelay and quotaResetTimeStamp', () => {
+    const jsonTs = `${QUOTA} {"error":{"details":[{"metadata":{"quotaResetTimeStamp":"2026-11-22T09:30:00Z"}}]}}`;
+    expect(classifyAgyError(jsonTs, { now: () => NOW }).resetAt).toBe('2026-11-22T09:30:00.000Z');
+
+    const jsonDelay = `${QUOTA} {"error":{"details":[{"metadata":{"quotaResetDelay":"1h2m3s"}}]}}`;
+    expect(classifyAgyError(jsonDelay, { now: () => NOW }).resetAt).toBe('2026-11-22T01:02:03.000Z');
+
+    const goMapDelay = `${QUOTA} map[quotaResetDelay:4m42s reason:QUOTA_EXHAUSTED]`;
+    expect(classifyAgyError(goMapDelay, { now: () => NOW }).resetAt).toBe('2026-11-22T00:04:42.000Z');
+
+    const retryInfo = `${QUOTA} {"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"90s"}`;
+    expect(classifyAgyError(retryInfo, { now: () => NOW }).resetAt).toBe('2026-11-22T00:01:30.000Z');
+  });
+
+  it('ignores zero-length durations in Resets in / quotaResetDelay', () => {
+    expect(classifyAgyError(`${QUOTA} Resets in 0s.`, { now: () => NOW }).resetAt).toBeUndefined();
+    expect(classifyAgyError(`${QUOTA} {"quotaResetDelay":"0s"}`, { now: () => NOW }).resetAt).toBeUndefined();
+  });
+
   it('invents nothing: no reset time when the text carries none', () => {
     expect(classifyAgyError(QUOTA, { now: () => NOW })).toEqual({ kind: 'quota' });
     // "try again in a minute" is prose, not an explicit retry-after instant.

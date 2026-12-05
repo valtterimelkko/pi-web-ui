@@ -132,6 +132,28 @@ describe('AgyStreamProcess', () => {
     expect(args[args.indexOf('--model') + 1]).toBe('gemini-3.6-flash-low');
   });
 
+  it('sets AGY_CLI_DISABLE_AUTO_UPDATE=1 on the spawned child env', async () => {
+    const seenEnvs: Array<Record<string, string | undefined> | undefined> = [];
+    const child = new FakeChild();
+    const proc = new AgyStreamProcess({
+      sessionId: 's',
+      cwd: '/w',
+      model: 'gemini-3.6-flash-low',
+      conversationId: null,
+      timeoutMs: 1000,
+      stallTimeoutMs: 1000,
+      idleTimeoutMs: 1000,
+      onEvent: () => {},
+      spawnFn: ((...args: unknown[]) => {
+        seenEnvs.push((args[2] as { env?: Record<string, string | undefined> } | undefined)?.env);
+        return child;
+      }) as unknown as typeof import('node:child_process').spawn,
+    });
+    await proc.start();
+    expect(seenEnvs).toHaveLength(1);
+    expect(seenEnvs[0]?.AGY_CLI_DISABLE_AUTO_UPDATE).toBe('1');
+  });
+
   it('B1: disables agy slash-command parsing so owner text starting with / reaches the model', async () => {
     // agy 1.4.x recognises a leading `/command` on the stream-json stdin path,
     // answers a small read-only whitelist and REFUSES everything else with

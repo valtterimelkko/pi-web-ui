@@ -179,7 +179,13 @@ export class AgyStreamProcess {
     if (this.child && !this.exited) return;
     const spawnFn = this.opts.spawnFn ?? spawn;
     const env = applySessionIdentityEnv(
-      { ...process.env, PATH: `/root/.local/bin:${process.env.PATH ?? ''}` },
+      {
+        ...process.env,
+        PATH: `/root/.local/bin:${process.env.PATH ?? ''}`,
+        // Stop headless Pi Web UI children from triggering an in-place agy
+        // self-update mid-run; interactive host sessions still update normally.
+        AGY_CLI_DISABLE_AUTO_UPDATE: '1',
+      },
       this.opts.sessionIdentity,
     );
     // D0 placement: the persistent agy child is bound to its antigravity session

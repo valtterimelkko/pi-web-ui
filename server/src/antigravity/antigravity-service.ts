@@ -76,7 +76,11 @@ export function runAgy(args: string[], cwd: string, timeoutMs: number, stallTime
     return Promise.resolve({ stdout: '', stderr: '', ok: false, reason: 'aborted' });
   }
   return new Promise((resolve, reject) => {
-    const env = { ...process.env, PATH: `/root/.local/bin:${process.env.PATH ?? ''}` };
+    const env = {
+      ...process.env,
+      PATH: `/root/.local/bin:${process.env.PATH ?? ''}`,
+      AGY_CLI_DISABLE_AUTO_UPDATE: '1',
+    };
     // D0: auxiliary probe — own group, removed when it exits. Unplaced when off.
     const launch = planSpawnOwn(placementForSpawn(), [AGY_BINARY, ...args], env) ??
       { file: AGY_BINARY, args, env, group: '', cleanup: () => {} };
