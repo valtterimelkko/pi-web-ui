@@ -32,7 +32,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
  */
 
 /** The only SDK minor this module's alias map and override were validated against. */
-export const VALIDATED_SDK_VERSION = '1.9.1';
+export const VALIDATED_SDK_VERSION = '1.10.0';
 
 export class ExtensionImporterError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
