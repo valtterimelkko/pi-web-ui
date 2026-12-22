@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
  *
  * `resolveSdkAliasMap()` replicates the SDK's private `getAliases()`
  * (`dist/core/extensions/loader.js`, validated 1.5.0 and re-validated at every
- * pin bump since — 1.8.0's `loader.js` differs from 1.7.0 only by the new `appendUsage` API (no alias change), `pi-ai-extension-view.js` byte-identical; 1.7.0 shipped them
+ * pin bump since — 1.11.0's `getAliases()` byte-identical to 1.10.0, package `exports` maps of pi-coding-agent/pi-ai/pi-agent-core identical, `pi-ai-extension-view.js` byte-identical (loader.js differs only by the dropped `normalizeUnicodeSpaces` option; pi-ai /compat adds the classifier registry); 1.8.0's `loader.js` differs from 1.7.0 only by the new `appendUsage` API (no alias change), `pi-ai-extension-view.js` byte-identical; 1.7.0 shipped them
  * byte-identical to 1.6.1; the 1.2.0 map plus the
  * `pi-ai/models` subpath, 1.4.0 #11156, with the pi-ai root and `/compat`
  * pointing at an extension view since 1.5.0 — see `pi-ai-extension-view.cts`):
@@ -32,7 +32,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
  */
 
 /** The only SDK minor this module's alias map and override were validated against. */
-export const VALIDATED_SDK_VERSION = '1.10.0';
+export const VALIDATED_SDK_VERSION = '1.11.0';
 
 export class ExtensionImporterError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
