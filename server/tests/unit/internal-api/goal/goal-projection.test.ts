@@ -191,6 +191,29 @@ describe('projectPiGoalState — canonical status mapping', () => {
     } as never);
     expect(p.status).toBe('failed');
     expect(p.pausedReason).toBe('error');
+    // A parent reading the projection must learn why the goal failed
+    // (21 Dec 2026: two children showed failed / error / lastReason: null).
+    expect(p.lastReason).toBe('model kept failing');
+  });
+
+  it('failed: lastErrorMessage outranks the previous run reason; questions still win', () => {
+    const failed = projectPiGoalState({
+      ...BASE_STATE,
+      objective: 'x',
+      status: 'paused',
+      lastErrorMessage: 'Goal run aborted by user; auto-continuation paused.',
+      lastRunReason: 'previous run made progress',
+    } as never);
+    expect(failed.lastReason).toBe('Goal run aborted by user; auto-continuation paused.');
+
+    const question = projectPiGoalState({
+      ...BASE_STATE,
+      objective: 'x',
+      status: 'paused',
+      pendingQuestion: 'Which API?',
+      lastErrorMessage: 'older error',
+    } as never);
+    expect(question.lastReason).toBe('Which API?');
   });
 
   it('tombstone after clear / fresh session maps to "idle"', () => {

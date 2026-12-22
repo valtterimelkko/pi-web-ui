@@ -240,6 +240,21 @@ describe('C2 — compaction exposed as busy, follow_up requires a live turn', ()
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body);
     expect(body.busy).toBe(true);
+    // Contract 1.73.0: say WHY it is busy. A compacting session has no live
+    // turn; its agent_end already fired, so a parent must not wait for one.
+    expect(body.compacting).toBe(true);
+  });
+
+  it('4b. contract 1.73.0: compacting is absent when the Pi session is busy with a live turn, not compacting', async () => {
+    await makeRoutes();
+    multiSessionManager.getSessionStatus.mockReturnValue({ status: 'streaming', compacting: false });
+
+    const res = mockRes();
+    await routes.handleGetSession(jsonReq('GET', '/api/v1/sessions/session-1'), res, 'session-1');
+
+    const body = JSON.parse(res.body);
+    expect(body.busy).toBe(true);
+    expect(body.compacting).toBeUndefined();
   });
 
   it('5. follow_up into a busy Pi session with NO live turn is refused 409 with a hint (was: queued then TURN_STALLED)', async () => {

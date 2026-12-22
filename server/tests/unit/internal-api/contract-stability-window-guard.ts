@@ -71,14 +71,17 @@ export const WINDOW_OPEN_DATE = '2026-09-30';
  * RunDeliveryEvidence. Route/code sets unchanged. NOT re-based at **1.72.0**
  * (2026-11-28, glm-removal, owner decision) — retiring the GLM/Z.ai Claude
  * profiles changed no route, type, field or error code, so the regenerated
- * snapshot fingerprints identically apart from the version string. The ENFORCED fingerprint is
+ * snapshot fingerprints identically apart from the version string. Re-based
+ * at **1.73.0** (2026-12-22, owner decision "Do the fixes") — the additive
+ * optional `SessionInfo.compacting` (a Pi session busy only because it is
+ * auto-compacting). Route/code sets unchanged. The ENFORCED fingerprint is
  * the SHA-256 of the snapshot's canonical shape: the parsed snapshot with the
  * top-level `contractVersion` field removed, serialised with recursively
  * sorted keys (so patch-bump regenerations that only move the version string
  * still match). The full-file hash is informational (kept at the 1.58.0
  * opening version for the record).
  */
-export const BASELINE_SHAPE_SHA256 = '019e885375e77f2e6a09dfc2088818e70615a7fa0343c55c6ef39a1e52dfa50b';
+export const BASELINE_SHAPE_SHA256 = '7bc94fb0239b1961c6e3e26ede2c893b39587363dcb3ffb087760d33256ee1bc';
 export const BASELINE_FULL_SHA256 = 'fab83d8b2c237d0f8d43733dbeff60fb45c2ee690cfe7ca2b1cc044da4dc5fec';
 
 /** Sorted route keys of the snapshot at 1.58.0 (the window's route baseline). */

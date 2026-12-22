@@ -73,7 +73,7 @@ export type RuntimeBackendMode = 'native' | 'direct' | 'channel' | 'server' | 's
 // ─── API contract metadata ───────────────────────────────────────────────────
 
 export const INTERNAL_API_MAJOR_VERSION = 'v1' as const;
-export const INTERNAL_API_CONTRACT_VERSION = '1.72.0' as const;
+export const INTERNAL_API_CONTRACT_VERSION = '1.73.0' as const;
 
 // ─── Child completion block (C3a, contract 1.58.0) ───────────────────────────
 
@@ -778,6 +778,9 @@ export interface SessionInfo {
   status: 'idle' | 'running' | 'error';
   /** Live per-session liveness: true while the runtime has an in-flight turn, regardless of registry staleness. Additive since 1.25.0. */
   busy?: boolean;
+  /** Pi only: true while `busy` is due to auto-compaction rather than a live turn
+   *  (that turn's agent_end has already fired). Absent otherwise. Additive since 1.73.0. */
+  compacting?: boolean;
   messageCount: number;
   firstMessage: string;
   createdAt: string;

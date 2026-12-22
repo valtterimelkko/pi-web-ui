@@ -21,7 +21,7 @@ Current contract:
   "name": "pi-web-ui-internal-api",
   "routePrefix": "/api/v1",
   "majorVersion": "v1",
-  "contractVersion": "1.72.0",
+  "contractVersion": "1.73.0",
   "stability": "beta",
   "contractDoc": "docs/INTERNAL-API-CONTRACT.md"
 }
@@ -87,8 +87,15 @@ Exception table (date, owner decision, what, version):
 | 2026-11-22 | ANTIGRAVITY-POST-TURN-WORK-PLAN P1b lane C (owner plan of record, 22 Nov 2026: execute the plan end to end) | 1.70.0 (agy-post-turn lane C, provider error classes): two additive error codes name an Antigravity turn that failed because the provider refused it — `PROVIDER_QUOTA_EXHAUSTED` (429; the provider reported `RESOURCE_EXHAUSTED`, so retrying cannot help until the quota resets) and `PROVIDER_TRANSIENT` (503; the provider answered 500/502/503/504, so the same request can succeed after a backoff). A classified Antigravity failure now reaches the **run receipt** as `errorCode: "PROVIDER_QUOTA_EXHAUSTED"` / `"PROVIDER_TRANSIENT"` instead of the generic `RUNTIME_ERROR`; every other runtime and every unclassified failure keeps `RUNTIME_ERROR`. The failed turn's broker `agent_end` carries additive `errorClass` (`"quota"` / `"transient"` / `"other"`) and, only when the provider text states one, `resetAt` (ISO 8601). No new routes, fields on REST payloads or defaults; additive error-code values and additive broker-event keys only. | 1.70.0 |
 | 2026-11-25 | INTERNAL-API-QUEUED-DELIVERY-AND-ALERT-ROBUSTNESS-PLAN (owner plan of record: execute the plan end to end, 25 Nov 2026) | 1.71.0: optional `RunLivenessEvidence.delivery` describes receipt-owned queue/dispatch/removal facts or unconfirmed/late-terminal evidence; queued execution clocks begin at actual dispatch, targeted cancellation cannot abort unrelated work, and no-activity outcomes no longer assert unproven non-execution. Existing provider-quota vocabulary and broker `errorClass`/`resetAt` also cover Devin's evidenced free-model refusal; its goal pauses without autonomous quota retries. No new route, error code or default; optional receipt evidence and additive event semantics. | 1.71.0 |
 | 2026-11-28 | owner, 28 Nov 2026 ~11:05 ("the GLM profile was a legacy thing … GLM should have nothing to do with Claude Code … remove the entire thing of GLM option within Claude Code runtime or Claude SDK runtime within the internal API, as well as removing the whole GLM profile thing"; recovery phase 2 lane W-glmrm) | 1.72.0 (glm-removal): GLM/Z.ai Claude profiles are retired. A Claude profile can no longer carry a provider base URL, a bearer-token source, Claude-to-GLM model aliases or an env block, `anthropic-compatible-token` is no longer a valid auth mode, and `GET /models` plus `GET /capabilities` (`claudeProfiles[]`) list Claude entries only under `provider: "anthropic"`. No route, type, field or error code is added or removed; one previously possible value on Claude entries disappears, and the retired `profile:glm53-*` ids resolve to nothing. | 1.72.0 |
+| 2026-12-22 | owner, 22 Dec 2026 ("Do the fixes. And yes, restart after fixes."; Claude Code RC session claude:9e7b79fe, goal-engine compaction-abort follow-up) | 1.73.0 (compacting): `GET /sessions/:id` gains optional `compacting: true` on a Pi session that is `busy` only because it is auto-compacting (no live turn; its `agent_end` already fired). Absent otherwise. Additive only. | 1.73.0 |
 
 ### Changelog
+
+- **1.73.0** (minor — owner decision 22 Dec 2026, goal-engine compaction-abort follow-up). One additive field:
+  - **Why.** On 21 Dec 2026 a parent saw a compacting Pi child as `busy: true`, armed an `agent_end` watch for a turn that had already ended, and waited 70 minutes for its backstop.
+  - **What changed.** `GET /sessions/:id` (and every session-detail response) carries `compacting: true` when a Pi session is busy only because it is auto-compacting. `busy` is unchanged. The field is absent for every other state and runtime.
+  - **Adaptation.** None required. A parent that sees `compacting: true` should wait for the goal (`goal_end`/`goal_state`) or the session going idle, with a deadline backstop, not for `agent_end`.
+  - **Rollback.** Revert the commit; the Agent OS mirror goes back with it.
 
 - **1.72.0** (minor — GLM removed from the Claude runtime; owner decision 28 Nov 2026, recovery phase 2 lane W-glmrm). One deliberately retired option, nothing added:
   - **Why.** The GLM-through-Claude profiles predate the Pi runtime's `zai` provider and were, in the owner's words, "a legacy thing" with "a very big probability for confusions": "GLM should have nothing to do with Claude Code".

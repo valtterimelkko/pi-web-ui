@@ -1819,6 +1819,14 @@ export function createSessionRoutes(deps: SessionRoutesDeps) {
       detail.status = liveStatus === 'running' ? 'running' : (detail.status ?? liveStatus);
     }
     detail.busy = liveStatus === 'running';
+    // Contract 1.73.0: say when a Pi session is busy only because it is
+    // compacting. It has no live turn then (agent_end already fired), so a
+    // parent should not wait for one. Absent otherwise. Never fatal.
+    if (entry.sdkType === 'pi') {
+      try {
+        if (piLiveness(entry).compacting) detail.compacting = true;
+      } catch { /* non-fatal */ }
+    }
     detail.retention = retentionProtection(entry.id);
     // Contract 1.47.0 (Amendment 1): per-session Agent OS capture opt-in.
     if (entry.agentOsCapture === 'enabled' || entry.agentOsCapture === 'disabled') {

@@ -157,7 +157,9 @@ export function projectPiGoalState(raw: PiGoalStateLike | null | typeof INVALID_
       command: gs.verifyCommand ?? null,
       message: gs.lastVerificationMessage ?? null,
     },
-    lastReason: gs.pendingQuestion ?? plainPauseReason ?? gs.lastRunReason ?? null,
+    // The error that paused the goal explains a "failed" projection; without it
+    // a parent saw failed / error / lastReason: null (21 Dec 2026).
+    lastReason: gs.pendingQuestion ?? plainPauseReason ?? gs.lastErrorMessage ?? gs.lastRunReason ?? null,
     spend: {
       inputTokens: typeof gs.spentInputTokens === 'number' ? gs.spentInputTokens : undefined,
       usd: typeof gs.spentUsd === 'number' ? gs.spentUsd : undefined,
