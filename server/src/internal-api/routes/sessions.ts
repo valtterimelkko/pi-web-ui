@@ -163,6 +163,7 @@ import {
   PiProviderNotAllowedError,
 } from '../pi-provider-policy.js';
 import { ClaudeBackendNotAllowedError } from '../../claude/claude-backend-policy.js';
+import { ClaudeModelNotRecognisedError } from '../../claude/claude-models.js';
 
 const logger = createLogger('InternalAPI');
 
@@ -2118,6 +2119,10 @@ export function createSessionRoutes(deps: SessionRoutesDeps) {
           } catch (error) {
             if (error instanceof ClaudeBackendNotAllowedError) {
               sendExecutionPolicyError(res, error);
+              return;
+            }
+            if (error instanceof ClaudeModelNotRecognisedError) {
+              sendJson(res, 400, enrichedErrorBody(error.code, error.message));
               return;
             }
             throw error;
@@ -5590,7 +5595,14 @@ export function createSessionRoutes(deps: SessionRoutesDeps) {
           }
 
           if (entry.sdkType === 'claude') {
-            const normalizedModel = await claudeService.setModel(sessionId, body.modelId);
+            let normalizedModel: string;
+            try {
+              normalizedModel = await claudeService.setModel(sessionId, body.modelId);
+            } catch (error) {
+              if (!(error instanceof ClaudeModelNotRecognisedError)) throw error;
+              sendJson(res, 400, enrichedErrorBody(error.code, error.message));
+              return;
+            }
             response = { success: true, action: 'set_model', modelId: normalizedModel };
           } else if (entry.sdkType === 'opencode') {
             const normalizedModel = await opencodeService.setModel(sessionId, body.modelId);

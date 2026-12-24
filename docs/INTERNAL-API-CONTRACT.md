@@ -21,7 +21,7 @@ Current contract:
   "name": "pi-web-ui-internal-api",
   "routePrefix": "/api/v1",
   "majorVersion": "v1",
-  "contractVersion": "1.73.0",
+  "contractVersion": "1.73.1",
   "stability": "beta",
   "contractDoc": "docs/INTERNAL-API-CONTRACT.md"
 }
@@ -91,6 +91,11 @@ Exception table (date, owner decision, what, version):
 
 ### Changelog
 
+- **1.73.1** (patch — Claude model binding, 24 Dec 2026; owner: "Ensure all issues you detected at internal API get solved as well"). Behaviour fix, no shape change:
+  - **Why.** Claude Code moved the `opus` and `sonnet` aliases to 5.6 while `/models` still said 5.5. A create request naming an exact version (`claude-opus-5-5`) fell through to the default profile, whose own model won: it ran **Sonnet** and still answered `resolvedModel: claude-opus-5-5`. `set_model` on an SDK-backed Claude session changed the registry but not the model the next turn ran.
+  - **What changed.** An exact id (`claude-<family>-<version>`) runs exactly that version, on its family's SDK profile. A model the Claude runtime does not know is refused with `400 INVALID_REQUEST` on create, batch create and `set_model`, never replaced. `set_model` takes effect on the next turn and keeps an exact id. `/models` names the version each alias serves and also lists `claude-sonnet-5-5` and `claude-opus-5-5`.
+  - **Adaptation.** Use an alias to follow the newest version; use an exact id when the version must not move (benchmark judges).
+  - **Rollback.** Revert the commit; the Agent OS mirror goes back with it.
 - **1.73.0** (minor — owner decision 22 Dec 2026, goal-engine compaction-abort follow-up). One additive field:
   - **Why.** On 21 Dec 2026 a parent saw a compacting Pi child as `busy: true`, armed an `agent_end` watch for a turn that had already ended, and waited 70 minutes for its backstop.
   - **What changed.** `GET /sessions/:id` (and every session-detail response) carries `compacting: true` when a Pi session is busy only because it is auto-compacting. `busy` is unchanged. The field is absent for every other state and runtime.

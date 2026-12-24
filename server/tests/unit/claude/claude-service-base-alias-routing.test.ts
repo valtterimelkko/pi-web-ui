@@ -79,8 +79,21 @@ describe('ClaudeService base-alias routing', () => {
     const service = svc();
     const { sessionId } = await service.createSession(tmpDir, 'sonnet');
     expect(await service.setModel(sessionId, 'fable')).toBe('fable');
-    expect(await service.setModel(sessionId, 'claude-fable-5-2')).toBe('fable');
     expect(entryOf(sessionId)).toMatchObject({ model: 'fable' });
+  });
+
+  it('runs an exact model id as asked, on its own family profile, never the default profile model', async () => {
+    const { sessionId } = await svc().createSession(tmpDir, 'claude-opus-5-5');
+    expect(entryOf(sessionId)).toMatchObject({ model: 'claude-opus-5-5', claudeProfileId: 'claude-opus-sdk' });
+  });
+
+  it('keeps the exact version on set_model and refuses a model it does not know', async () => {
+    const service = svc();
+    const { sessionId } = await service.createSession(tmpDir, 'sonnet');
+    expect(await service.setModel(sessionId, 'claude-opus-5-5')).toBe('claude-opus-5-5');
+    expect(entryOf(sessionId)).toMatchObject({ model: 'claude-opus-5-5' });
+    await expect(service.setModel(sessionId, 'gpt-6')).rejects.toThrow(/gpt-6/);
+    expect(entryOf(sessionId)).toMatchObject({ model: 'claude-opus-5-5' });
   });
 
   it('honors an explicit non-default profileId', async () => {

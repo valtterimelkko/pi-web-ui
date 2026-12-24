@@ -16,6 +16,7 @@ import { ErrorCode, enrichedErrorBody } from '../error-codes.js';
 import { readBoundedJsonBody } from '../request-body.js';
 import { getSupportedThinkingLevels } from '@earendil-works/pi-ai';
 import { claudeThinkingLevels } from '../../claude/claude-profiles.js';
+import { claudeCatalogueModels } from '../../claude/claude-models.js';
 import { createLogger } from '../../logging/logger.js';
 import { config } from '../../config.js';
 import type { DevinService } from '../../devin/devin-service.js';
@@ -84,42 +85,16 @@ export function createModelsRoutes(deps: ModelsRoutesDeps) {
           // 1.72.0: GLM/Z.ai Claude profiles are retired — every Claude entry is
           // provider `anthropic`.
           const sdkProfiles = claudeService.getProfiles().filter((profile) => profile.backend === 'sdk-subscription');
-          const aliasModels: ModelInfo[] = [
-            {
-              id: 'sonnet',
-              selector: 'sonnet',
-              displayName: 'Claude Sonnet 5.5',
+          result.claude = claudeCatalogueModels()
+            .filter(({ family }) => sdkProfiles.some((profile) => profile.model === family))
+            .map(({ id, displayName, family }): ModelInfo => ({
+              id,
+              selector: id,
+              displayName,
               provider: 'anthropic',
               reasoning: true,
-              thinkingLevels: claudeThinkingLevels('sonnet'),
-            },
-            {
-              id: 'opus',
-              selector: 'opus',
-              displayName: 'Claude Opus 5.5',
-              provider: 'anthropic',
-              reasoning: true,
-              thinkingLevels: claudeThinkingLevels('opus'),
-            },
-            {
-              id: 'haiku',
-              selector: 'haiku',
-              displayName: 'Claude Haiku 5.5',
-              provider: 'anthropic',
-              reasoning: true,
-              thinkingLevels: claudeThinkingLevels('haiku'),
-            },
-            {
-              id: 'fable',
-              selector: 'fable',
-              displayName: 'Claude Fable 5.2',
-              provider: 'anthropic',
-              reasoning: true,
-              thinkingLevels: claudeThinkingLevels('fable'),
-            },
-          ];
-          result.claude = aliasModels.filter((alias) =>
-            sdkProfiles.some((profile) => profile.model === alias.id));
+              thinkingLevels: claudeThinkingLevels(family),
+            }));
 
           // Profile-backed entries with `profile:<id>` IDs so callers can
           // select a specific SDK profile.

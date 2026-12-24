@@ -7,6 +7,7 @@ import { getAntigravityService } from '../antigravity/index.js';
 import { getDevinService } from '../devin/index.js';
 import { getClaudeProfiles } from '../claude/index.js';
 import { claudeThinkingLevels } from '../claude/claude-profiles.js';
+import { claudeCatalogueModels } from '../claude/claude-models.js';
 import { getSupportedThinkingLevels } from '@earendil-works/pi-ai';
 import { createLogger } from '../logging/logger.js';
 import { getCommandCodeService } from '../command-code/command-code-instance.js';
@@ -80,12 +81,8 @@ router.get('/', async (req: Request, res: Response) => {
         claudeModel?: string;
         thinkingLevels: string[];
       };
-      const models: ClaudeModelEntry[] = [
-        { id: 'sonnet', displayName: 'Claude Sonnet', provider: 'anthropic', thinkingLevels: claudeThinkingLevels('sonnet') },
-        { id: 'opus', displayName: 'Claude Opus', provider: 'anthropic', thinkingLevels: claudeThinkingLevels('opus') },
-        { id: 'haiku', displayName: 'Claude Haiku', provider: 'anthropic', thinkingLevels: claudeThinkingLevels('haiku') },
-        { id: 'fable', displayName: 'Claude Fable', provider: 'anthropic', thinkingLevels: claudeThinkingLevels('fable') },
-      ];
+      const models: ClaudeModelEntry[] = claudeCatalogueModels().map(({ id, displayName, family }) => (
+        { id, displayName, provider: 'anthropic', thinkingLevels: claudeThinkingLevels(family) }));
 
       // When provider profiles are enabled, surface each enabled profile as a
       // selectable `profile:<id>` model entry. The `backend`/`claudeModel`

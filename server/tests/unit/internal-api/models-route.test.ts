@@ -208,14 +208,18 @@ describe('createModelsRoutes — handleListModels', () => {
       .filter((m: { id: string }) => ['sonnet', 'opus', 'haiku', 'fable'].includes(m.id))
       .map((m: { id: string; displayName: string }) => [m.id, m.displayName]));
     expect(names).toEqual({
-      sonnet: 'Claude Sonnet 5.5',
-      opus: 'Claude Opus 5.5',
+      sonnet: 'Claude Sonnet 5.6',
+      opus: 'Claude Opus 5.6',
       haiku: 'Claude Haiku 5.5',
       fable: 'Claude Fable 5.2',
     });
     const fable = JSON.parse(res.body).models.claude.find((m: { id: string }) => m.id === 'fable');
     expect(fable).toMatchObject({ selector: 'fable', provider: 'anthropic' });
     expect(fable.thinkingLevels).toContain('max');
+    // The previous versions stay selectable by exact id, with the id as the selector.
+    const pinned = JSON.parse(res.body).models.claude.find((m: { id: string }) => m.id === 'claude-opus-5-5');
+    expect(pinned).toMatchObject({ selector: 'claude-opus-5-5', displayName: 'Claude Opus 5.5', provider: 'anthropic' });
+    expect(pinned.backend).toBeUndefined();
   });
 
   it('publishes zai/glm-5.3-flash with only its catalogued low/high/max levels', async () => {
@@ -542,7 +546,7 @@ describe('createModelsRoutes — Claude SDK-only policy (contract 1.46.0)', () =
 
     const claude = JSON.parse(res.body).models.claude;
     const ids = claude.map((model: any) => model.id);
-    expect(ids).toEqual(['sonnet', 'opus', 'profile:sonnet-sdk', 'profile:opus-sdk']);
+    expect(ids).toEqual(['sonnet', 'opus', 'claude-sonnet-5-5', 'claude-opus-5-5', 'profile:sonnet-sdk', 'profile:opus-sdk']);
     // GLM/Z.ai Claude profiles are retired (contract 1.72.0): a Claude entry is
     // never advertised under any other provider, whatever the profile object carries.
     for (const model of claude) expect(model.provider, model.id).toBe('anthropic');

@@ -40,6 +40,6 @@ describe('Command Code Internal API boundary', () => {
     // entries are provider "anthropic" only. No route, type or code change.
     // 1.73.0: compacting (2026-12-22) — optional SessionInfo.compacting on a
     // Pi session busy only because it is auto-compacting. Additive only.
-    expect(INTERNAL_API_CONTRACT_VERSION).toBe('1.73.0');
+    expect(INTERNAL_API_CONTRACT_VERSION).toBe('1.73.1');
   });
 });

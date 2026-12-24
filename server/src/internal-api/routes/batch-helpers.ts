@@ -28,6 +28,7 @@ import {
   PiProviderNotAllowedError,
 } from '../pi-provider-policy.js';
 import { ClaudeBackendNotAllowedError } from '../../claude/claude-backend-policy.js';
+import { ClaudeModelNotRecognisedError } from '../../claude/claude-models.js';
 
 /** A runtime-level error with a stable contract code, thrown from batch
  * creation so the batch result surfaces the contracted code (e.g.
@@ -107,7 +108,7 @@ export async function createOneSession(params: {
       try {
         ({ sessionId } = await deps.claudeService.createSession(cwd, model, entry.thinkingLevel, profileId, { requireBackend: 'sdk-subscription' }));
       } catch (error) {
-        if (error instanceof ClaudeBackendNotAllowedError) throw new RuntimeOpError(error.code, error.message);
+        if (error instanceof ClaudeBackendNotAllowedError || error instanceof ClaudeModelNotRecognisedError) throw new RuntimeOpError(error.code, error.message);
         throw error;
       }
       // Contract 1.46.0: only an SDK-bound Claude session may be returned.

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ClaudeService } from '../../../src/claude/claude-service.js';
 import { ClaudeSdkService } from '../../../src/claude/claude-sdk-service.js';
 import { ClaudeBackendNotAllowedError } from '../../../src/claude/claude-backend-policy.js';
+import { ClaudeModelNotRecognisedError } from '../../../src/claude/claude-models.js';
 import { join } from 'node:path';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -92,9 +93,26 @@ describe('ClaudeService create with requireBackend=sdk-subscription', () => {
     expect(registryEntries()).toEqual([]);
   });
 
-  it('rejects a non-alias model whose default profile is not SDK-backed', async () => {
-    const error = await svc().createSession(tmpDir, 'claude-sonnet-4-6', undefined, undefined, REQUIRE_SDK).catch((e) => e);
-    expect(error).toMatchObject({ code: 'CLAUDE_BACKEND_NOT_ALLOWED', backend: 'cli-direct' });
+  it('creates an SDK session for an exact model id on its family SDK profile, whatever the default profile is', async () => {
+    const { sessionId } = await svc().createSession(tmpDir, 'claude-sonnet-5-5', undefined, undefined, REQUIRE_SDK);
+    expect(registryEntries().find((e) => e.id === sessionId)).toMatchObject({
+      model: 'claude-sonnet-5-5',
+      claudeProfileId: 'claude-sonnet-sdk',
+      claudeProfileBackend: 'sdk-subscription',
+    });
+  });
+
+  it('rejects an exact model id whose family has no SDK profile', async () => {
+    const error = await svc().createSession(tmpDir, 'claude-opus-5-5', undefined, undefined, REQUIRE_SDK).catch((e) => e);
+    expect(error).toMatchObject({ code: 'CLAUDE_BACKEND_NOT_ALLOWED', backend: 'direct' });
+    expect(registryEntries()).toEqual([]);
+  });
+
+  it('refuses an unknown model instead of silently running the default profile', async () => {
+    writeProfiles('claude-sonnet-sdk', [sdkSonnet]);
+    const error = await svc().createSession(tmpDir, 'opus-5-5', undefined, undefined, REQUIRE_SDK).catch((e) => e);
+    expect(error).toBeInstanceOf(ClaudeModelNotRecognisedError);
+    expect(error).toMatchObject({ code: 'INVALID_REQUEST' });
     expect(registryEntries()).toEqual([]);
   });
 

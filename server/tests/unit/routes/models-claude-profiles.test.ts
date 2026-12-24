@@ -87,13 +87,13 @@ describe('GET /api/models?sdkType=claude', () => {
     expect(byId.get('profile:claude-haiku-sdk').thinkingLevels).toEqual(['off', 'minimal', 'low', 'medium', 'high', 'xhigh']);
   });
 
-  it('returns only base aliases when no profiles are enabled', async () => {
+  it('returns only aliases and exact versions when no profiles are enabled', async () => {
     getClaudeProfilesMock.mockReturnValue([]);
 
     const res = await request(app).get('/api/models?sdkType=claude').expect(200);
     const ids = res.body.models.map((m: { id: string }) => m.id);
 
-    expect(ids).toEqual(['sonnet', 'opus', 'haiku', 'fable']);
+    expect(ids).toEqual(['sonnet', 'opus', 'haiku', 'fable', 'claude-sonnet-5-5', 'claude-opus-5-5']);
     expect(ids.some((id: string) => id.startsWith('profile:'))).toBe(false);
   });
 });

@@ -31,6 +31,7 @@ import {
 } from './claude-auth-errors.js';
 import { createLogger } from '../logging/logger.js';
 import { ClaudeBackendNotAllowedError, type ClaudeExecutionBackend } from './claude-backend-policy.js';
+import { CLAUDE_FAMILIES, ClaudeModelNotRecognisedError, parseClaudeModelRequest } from './claude-models.js';
 
 const logger = createLogger('ClaudeService');
 
@@ -46,12 +47,12 @@ export interface ClaudeAuthStatus {
 
 // ─── ClaudeService ────────────────────────────────────────────────────────────
 
-function normalizeClaudeModelAlias(model: string): 'opus' | 'sonnet' | 'haiku' | 'fable' {
+/** An exact id is kept as asked; any other name of a Claude family becomes its alias; the rest is refused. */
+function normalizeClaudeModel(model: string): string {
   const lower = model.toLowerCase();
-  if (lower.includes('fable')) return 'fable';
-  if (lower.includes('opus')) return 'opus';
-  if (lower.includes('haiku')) return 'haiku';
-  return 'sonnet';
+  const normalized = parseClaudeModelRequest(lower)?.model ?? CLAUDE_FAMILIES.find((family) => lower.includes(family));
+  if (!normalized) throw new ClaudeModelNotRecognisedError(model);
+  return normalized;
 }
 
 export class ClaudeService {
@@ -281,17 +282,20 @@ export class ClaudeService {
     //
     // Resolution order:
     //   1. An explicit profileId always wins.
-    //   2. A bare Claude alias (sonnet/opus/haiku/fable) resolves to the Claude
-    //      SDK profile for that model — never the configured default profile.
+    //   2. A bare Claude alias (sonnet/opus/haiku/fable) or an exact id
+    //      (claude-opus-5-5) resolves to the Claude SDK profile for that
+    //      family — never the configured default profile, whose own model would
+    //      replace the one asked for. An exact id also overrides the profile's alias.
     //      This keeps a bare "Claude Sonnet" selection on the SDK backend even
     //      when the default profile is another backend.
     //   3. Otherwise fall back to the configured default profile.
     let profile: ClaudeProfile | undefined;
     let effectiveProfileId = profileId;
+    const requested = explicitProfileRequested ? undefined : parseClaudeModelRequest(model);
+    if (options.requireBackend && !explicitProfileRequested && !requested) throw new ClaudeModelNotRecognisedError(model);
     if (!explicitProfileRequested && !effectiveProfileId && this.profileManager) {
-      const BARE_ALIASES = ['sonnet', 'opus', 'haiku', 'fable'];
-      if (BARE_ALIASES.includes(model)) {
-        effectiveProfileId = this.findNativeClaudeProfileId(model);
+      if (requested) {
+        effectiveProfileId = this.findNativeClaudeProfileId(requested.family);
       } else {
         effectiveProfileId = this.profileManager.getDefaultProfileId();
       }
@@ -342,7 +346,7 @@ export class ClaudeService {
 
     // Route to the appropriate backend.
     if (profile?.backend === 'sdk-subscription' && this.sdkService && sdkHealthy) {
-      const result = await this.sdkService.createSession(cwd, model, thinkingLevel, profile.id);
+      const result = await this.sdkService.createSession(cwd, model, thinkingLevel, profile.id, requested?.pinned ? requested.model : undefined);
       // Record profile metadata in registry
       await this.registry.upsert({
         id: result.sessionId,
@@ -705,17 +709,17 @@ export class ClaudeService {
     return historyToReplayEvents(history);
   }
 
-  async setModel(sessionId: string, model: string): Promise<'opus' | 'sonnet' | 'haiku' | 'fable'> {
+  async setModel(sessionId: string, model: string): Promise<string> {
     if (this.hasChannelSession(sessionId)) {
       const result = await this.channelService!.setModel(sessionId, model);
-      return normalizeClaudeModelAlias(result);
+      return normalizeClaudeModel(result);
     }
 
     const entry = await this.registry.get(sessionId);
     if (!entry) {
       throw new Error(`Claude session not found: ${sessionId}`);
     }
-    const normalizedModel = normalizeClaudeModelAlias(model);
+    const normalizedModel = normalizeClaudeModel(model);
     await this.registry.patchSessionMeta(sessionId, { model: normalizedModel });
     return normalizedModel;
   }

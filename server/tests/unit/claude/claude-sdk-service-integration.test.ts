@@ -229,6 +229,20 @@ describe('ClaudeSdkService integration with mocked SDK', () => {
     await Promise.all([p1, p2]);
   });
 
+  it('runs the exact model asked for, and a model switched between turns, instead of the profile alias', async () => {
+    const { getSessionRegistry } = await import('../../../src/session-registry.js');
+    const { sessionId } = await svc.createSession(join(tmpDir, 'cwd-pin'), 'sonnet', undefined, 'test-sdk-profile', 'claude-sonnet-5-5');
+    mockQuery.mockClear();
+    mockQuery.mockImplementation(() => (async function* () {
+      yield { type: 'result', subtype: 'success', is_error: false, result: 'ok', usage: { input_tokens: 1, output_tokens: 1 }, session_id: 'x' };
+    })());
+    const turn = () => new Promise<void>((done) => { void svc.sendPrompt(sessionId, 'hi', () => {}, () => done()); });
+    await turn();
+    await getSessionRegistry(join(tmpDir, 'registry.json')).patchSessionMeta(sessionId, { model: 'opus' });
+    await turn();
+    expect(mockQuery.mock.calls.map((call) => (call[0] as { options: { model: string } }).options.model)).toEqual(['claude-sonnet-5-5', 'opus']);
+  });
+
   it('reports per-profile capacity and active turns (read-only accessor)', async () => {
     const { sessionId } = await svc.createSession(join(tmpDir, 'cwd-cap'), 'sonnet', undefined, 'test-sdk-profile');
     let release: () => void;

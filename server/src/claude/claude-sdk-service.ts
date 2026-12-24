@@ -233,6 +233,8 @@ export class ClaudeSdkService {
     model: string = 'sonnet',
     thinkingLevel?: string,
     profileId?: string,
+    /** An exact model id the caller asked for: it wins over the profile's own alias. */
+    pinnedModel?: string,
   ): Promise<{ sessionId: string; claudeSessionId: string; profile?: ClaudeProfile }> {
     const sessionId = randomUUID();
     const claudeSessionId = randomUUID();
@@ -253,7 +255,7 @@ export class ClaudeSdkService {
     }
 
     // Determine the effective model
-    const effectiveModel = profile?.model ?? model;
+    const effectiveModel = pinnedModel ?? profile?.model ?? model;
 
     // Persist to JSONL store
     await this.sessionStore.initSession(sessionId, claudeSessionId, cwd, effectiveModel);
@@ -309,7 +311,8 @@ export class ClaudeSdkService {
     const claudeSessionId = state?.claudeSessionId ?? entry.claudeSessionId ?? randomUUID();
     const cwd = state?.cwd ?? entry.cwd;
     const profileId = state?.profileId;
-    const model = state?.model ?? entry.model ?? 'sonnet';
+    // The registry is the truth: set_model patches it between turns, and it holds an exact id when one was asked for.
+    const model = entry.model ?? state?.model ?? 'sonnet';
     // Reasoning effort: read the session's current thinking level from the
     // registry each turn so Settings changes take effect on the next prompt.
     const thinkingLevel = entry.thinkingLevel;
@@ -879,7 +882,7 @@ export class ClaudeSdkService {
     if (resolved) {
       const sdkOpts: Options = {
         cwd,
-        model: resolved.model,
+        model,
         ...(effort ? { effort } : {}),
         env: applySessionIdentityEnv(resolved.env, sessionIdentity),
         abortController,
