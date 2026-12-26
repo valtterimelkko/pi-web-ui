@@ -43,6 +43,14 @@ export const COMMAND_CODE_EXCLUDED_MODELS = [
   'gpt-6.1-terra',
   // Headless-only decision model (GOAT page): not selectable in /model, never a chat model.
   'typesafe/jev',
+  // 26 Dec 2026: premium on the GOAT plan page, needs Pro or Max (owner).
+  'claude-fable-5-2',
+  'claude-opus-5-6',
+  'gpt-6.2-sol',
+  'gpt-6.2-astra',
+  'gpt-6.3-astra',
+  'google/gemini-4-carbon',
+  'google/gemini-4-neon',
 ] as const;
 
 export function isCommandCodeEligible(model: CommandCodeRuntimeModel): boolean {

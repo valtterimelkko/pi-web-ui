@@ -36,6 +36,9 @@ describe('Command Code model discovery', () => {
       'claude-opus-5-5', 'gpt-6-sol', 'gpt-6.1-sol', 'typesafe/jev',
       // 3 Nov 2026: GPT-6.1 Terra is advertised by the CLI but absent from the GOAT page (owner).
       'gpt-6.1-terra',
+      // 26 Dec 2026: premium on the GOAT page, needs Pro or Max (owner).
+      'claude-fable-5-2', 'claude-opus-5-6', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.3-astra',
+      'google/gemini-4-carbon', 'google/gemini-4-neon',
     ]));
     // GOAT premium models that DO carry GOAT credits stay eligible.
     expect(isCommandCodeEligible('claude-sonnet-5-5')).toBe(true);
