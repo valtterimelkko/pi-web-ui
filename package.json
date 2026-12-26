@@ -17,7 +17,7 @@
     "dev:client": "npm run dev --workspace=client",
     "build": "npm run build --workspace=@pi-web-ui/session-core && npm run build --workspace=shared && npm run build --workspace=server && npm run build --workspace=client && npm run build --workspace=@pi-web-ui/internal-api-mcp",
     "start": "npm run start --workspace=server",
-    "test": "node scripts/test-workspaces.mjs",
+    "test": "if command -v capped >/dev/null; then PI_WEB_UI_TEST_WORKERS=${PI_WEB_UI_TEST_WORKERS:-6} capped --max 10G --suite -- node scripts/test-workspaces.mjs; else node scripts/test-workspaces.mjs; fi",
     "test:coverage": "node scripts/test-workspaces.mjs --coverage",
     "test:e2e": "playwright test",
     "test:visual:session-render": "playwright test --config playwright.session-render.config.ts",

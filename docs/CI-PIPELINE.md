@@ -190,6 +190,8 @@ Verified on 2026-09-17:
   restores the coupling where a broken relative link fails the same job as a
   failing test suite, and makes it impossible to skip the suite for docs.
 - **Do not read a cancelled or absent correctness run as a passing gate.**
+- **Local runs differ on purpose.** `npm test` uses 6 workers per workspace and a one-suite-at-a-time lock where the
+  host has the `capped` tool; without it, and in CI, it keeps the default of 2 (`PI_WEB_UI_TEST_WORKERS`).
 - **Do not add `npm test` back without a reason.** If a failure needs
   attributing between the instrumented and uninstrumented runs, that is the
   reason, and the comment in `application.yml` says so.

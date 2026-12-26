@@ -8,7 +8,13 @@ import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
 import { checkDiscovery } from './check-test-discovery.mjs';
 
+/** Vitest workers per workspace: 2 unless PI_WEB_UI_TEST_WORKERS says otherwise (a small CI runner needs the default). */
+export function testWorkers(value) {
+  return /^[1-9]\d?$/.test(value ?? '') ? Number(value) : 2;
+}
+
 export function runWorkspaces(root, coverage = false) {
+  const workers = testWorkers(process.env.PI_WEB_UI_TEST_WORKERS);
   const home = mkdtempSync(join(tmpdir(), 'pi-web-ui-unit-home-'));
   const env = { NODE_ENV: 'test', HOME: home, PATH: process.env.PATH,
     LANG: 'C.UTF-8', TZ: 'UTC', CI: 'true',
@@ -24,7 +30,7 @@ export function runWorkspaces(root, coverage = false) {
       for (const name of ['test-results.json', 'test-inventory.json']) rmSync(join(root, workspace, name), { force: true });
       const result = spawnSync('npm', [
         'run', coverage ? 'test:coverage' : 'test', `--workspace=${workspace}`,
-        '--', '--maxWorkers=2', '--minWorkers=1',
+        '--', `--maxWorkers=${workers}`, '--minWorkers=1',
       ], { cwd: root, stdio: 'inherit', env });
       if (result.error || result.status !== 0) {
         console.error(`Required workspace ${workspace} failed: ${result.error?.message ?? result.signal ?? result.status}`);
