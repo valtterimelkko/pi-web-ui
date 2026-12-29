@@ -131,7 +131,7 @@ All vars are documented in [`.env.example`](../.env.example) (names only).
 | `NOTIFICATIONS_DEBOUNCE_MS` | `1500` | Coalesce window for repeated `agent_end`s on one session. |
 | `NOTIFICATIONS_TAIL_MAX_CHARS` | `1200` | Tail length before truncation (well under Telegram's 4096). |
 | `NOTIFICATIONS_PUBLIC_BASE_URL` | first `ALLOWED_ORIGIN` | Base for deep links (`<base>?session=<id>`). |
-| `NOTIFICATIONS_MAX_DELIVERY_ATTEMPTS` | `5` | Outbox retry cap before a delivery is marked `failed`. |
+| `NOTIFICATIONS_MAX_DELIVERY_ATTEMPTS` | `5` | Tries before a delivery may be given up; it is never marked `failed` before the 24 h retry window has passed. |
 | `NOTIFICATIONS_INGRESS_POLL_MS` | `5000` | Poll interval for locally spooled explicit notifications. Must be positive. |
 | `NOTIFICATIONS_CHANNEL_TIMEOUT_MS` | `10000` | Per-attempt Telegram request timeout, including response-body read. Must be positive. |
 | `TELEGRAM_BOT_TOKEN` | _(unset)_ | Dedicated bot token. Unset → Telegram reports not configured. || `TELEGRAM_CHAT_ID` | _(unset)_ | Operator's chat id. Also the tap authority: a button tap is accepted only when both the chat id and the sender id equal it (§7 listener). |
@@ -226,10 +226,12 @@ minimal reader; the URL bar is not otherwise kept in sync with the active sessio
 - **Delivery semantics:** ingress retries are idempotent when callers reuse a key.
   Telegram delivery is **at least once**: a process crash after Telegram accepts
   but before local `sent` persistence can still produce a duplicate on retry.
-- **Retry/backoff:** a failed delivery is retried on the manager's fixed
-  five-second retry timer (not exponential backoff), up to
-  `NOTIFICATIONS_MAX_DELIVERY_ATTEMPTS`; it is then marked `failed` and kept in
-  the log. Pending items are also attempted again after a restart.
+- **Retry/backoff:** a failed delivery is retried with a backoff that starts at
+  five seconds and doubles with every failed try, capped at ten minutes (the
+  freshest pending message sets the pace); it is given up — marked `failed` and
+  kept in the log — only once it has had `NOTIFICATIONS_MAX_DELIVERY_ATTEMPTS`
+  tries **and** the 24 h retry window since it was first queued has passed.
+  Pending items are also attempted again after a restart.
 - **Graceful degradation:** a Telegram outage never breaks a session or the
   broker — delivery failures are captured in the outbox, not propagated.
 - **Graceful shutdown:** a pending debounced `agent_end` is forced into the
