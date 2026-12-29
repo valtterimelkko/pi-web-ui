@@ -296,7 +296,6 @@ stops systemd logged and the records the repository claims. That is
 | `docs/TROUBLESHOOTING.md` (`sudo systemctl restart pi-web-ui`) | Yes, immediately, no idle check | Documentation only, but it is an instruction an agent may follow. |
 | `deploy/systemd/*.service` | No | The three refresh units run one-shots and call the Internal API; only the Command Code weekly refresh restarts, via the script above. |
 | `agent-os-supervisor.service` | No | `Wants=pi-web-ui.service`; a one-shot orphan-recovery scan that never restarts the unit. |
-| `pi-web-ui-health-probe.service` | No, by design | Alert-only; asserted by `server/tests/integration/health-probe-script.test.ts`. |
 
 ### Preventing a repeat, and what is honestly not preventable
 

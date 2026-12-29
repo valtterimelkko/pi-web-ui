@@ -92,6 +92,8 @@ function makeHarness(
   opts: {
     debounceMs?: number;
     channelFail?: boolean;
+    retryWindowMs?: number;
+    now?: () => string;
     store?: NotificationStore;
     enabled?: boolean;
     resolveLabel?: (sessionPath: string) => Promise<string | undefined>;
@@ -115,7 +117,8 @@ function makeHarness(
     debounceMs: opts.debounceMs ?? 20,
     maxAttempts: 3,
     retryBackoffMs: 5000, // long: retries must NOT fire during test wait windows
-    now: () => NOW,
+    retryWindowMs: opts.retryWindowMs ?? 0,
+    now: opts.now ?? (() => NOW),
     resolveLabel: opts.resolveLabel,
     ingressSpool: opts.ingressSpool,
     isSessionAllowed: opts.isSessionAllowed,
@@ -392,6 +395,23 @@ describe('NotificationManager', () => {
       expect(log).toHaveLength(1);
       expect(log[0].delivery.status).toBe('failed');
       expect(log[0].delivery.attempts).toBe(3);
+      h.mgr.shutdown();
+    });
+  });
+
+  describe('a long Telegram outage (owner, 2026-12-29: no message may be lost to it)', () => {
+    it('keeps trying past maxAttempts until the window is over, then marks it failed', async () => {
+      let now = Date.parse(NOW);
+      const h = makeHarness(dir, { channelFail: true, retryWindowMs: 86_400_000, now: () => new Date(now).toISOString() });
+      await h.mgr.init();
+      await h.mgr.emitExplicit({ title: 'T', body: 'B' });
+      for (let i = 0; i < 6; i += 1) await h.mgr.drain();
+      expect(h.store.listPending()[0]?.delivery.attempts).toBeGreaterThan(3);
+      expect(h.store.listLog()).toHaveLength(0);
+      now += 86_400_000;
+      await h.mgr.drain();
+      expect(h.store.listPending()).toHaveLength(0);
+      expect(h.store.listLog()[0].delivery.status).toBe('failed');
       h.mgr.shutdown();
     });
   });

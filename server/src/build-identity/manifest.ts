@@ -84,7 +84,6 @@ export const BUILD_INPUT_POLICY = Object.freeze({
     'scripts/validation-server.ts',
     'scripts/validation-server-child.ts',
     'scripts/validation-server-stop.mjs',
-    'scripts/health-probe.sh',
     'scripts/wait-for-internal-api.mjs',
     'scripts/test-workspaces.mjs',
   ],

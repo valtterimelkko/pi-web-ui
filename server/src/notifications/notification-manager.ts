@@ -53,6 +53,9 @@ export interface NotificationServices {
   devin?: NotificationServiceObserver;
 }
 
+const DEFAULT_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const MAX_RETRY_DELAY_MS = 10 * 60 * 1000;
+
 export interface NotificationManagerDeps {
   /** Master switch. When false, no observers are attached and the outbox is not drained. */
   enabled: boolean;
@@ -64,8 +67,12 @@ export interface NotificationManagerDeps {
   tailMaxChars: number;
   publicBaseUrl?: string;
   debounceMs: number;
+  /** Tries before a delivery may be given up — and never before `retryWindowMs` has passed. */
   maxAttempts: number;
+  /** First retry delay; it doubles with every failed try, up to ten minutes. */
   retryBackoffMs?: number;
+  /** How long an undelivered message keeps being tried (an outage of Telegram or the network must not lose it). Default 24 h. */
+  retryWindowMs?: number;
   /** Injectable clock (ISO string) for deterministic tests. */
   now?: () => string;
   /**
@@ -479,7 +486,10 @@ export class NotificationManager {
       return;
     }
     const attempts = item.delivery.attempts + 1;
-    const terminal = attempts >= this.deps.maxAttempts;
+    const ageMs = Date.parse(this.now()) - Date.parse(item.delivery.firstQueuedAt);
+    // An unreadable date must not keep a message for ever.
+    const windowOver = !(ageMs < (this.deps.retryWindowMs ?? DEFAULT_RETRY_WINDOW_MS));
+    const terminal = attempts >= this.deps.maxAttempts && windowOver;
     const error = results.find((r) => !r.ok)?.error ?? 'delivery failed';
     log.warn(
       `notification delivery attempt ${attempts} failed${terminal ? ' (terminal, giving up)' : ''}: ${item.notification.id} — ${error}`,
@@ -709,12 +719,16 @@ export class NotificationManager {
 
   private scheduleRetry(): void {
     if (this.retryTimer || this.shutDown) return;
+    // The freshest message sets the pace; older ones are tried along with it.
+    const tries = Math.min(...this.deps.store.listPending().map((item) => item.delivery.attempts));
+    const base = this.deps.retryBackoffMs ?? 5000;
+    const delayMs = Math.min(base * 2 ** Math.max(0, Math.min(tries, 20) - 1), Math.max(base, MAX_RETRY_DELAY_MS));
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       void this.drain().catch((error) => {
         logger.errorObject('notification retry drain failed', error);
       });
-    }, this.deps.retryBackoffMs ?? 5000);
+    }, delayMs);
   }
 }
 

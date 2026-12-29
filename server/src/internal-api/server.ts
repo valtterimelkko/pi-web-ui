@@ -427,10 +427,9 @@ export class InternalApiServer {
         // the operator said the opposite, and neither matched the drain/quarantine
         // behaviour in run-receipt-manager.terminalize().)
         const notice = buildStallNotification(receipt);
-        void this.notificationManager?.emitExplicit({
-          title: notice.title,
-          body: notice.body,
-        }).catch(() => { /* best-effort; a failed ping must not affect terminalisation */ });
+        // Logged, not sent: faults never go to Telegram (owner, 2026-12-29). The parent's watch fires, the receipt
+        // keeps the code, and the weekly failure review reads both.
+        logger.warn(`${notice.title} — ${notice.body}`);
       },
       // §11 fence: on cancel/stall the admission slot is held (not reusable) until
       // the runtime confirms it has stopped, or a 30s drain timeout (quarantine).
@@ -472,10 +471,9 @@ export class InternalApiServer {
       // separately by the route layer (it owns the watch manager).
       onRunNeverStarted: (receipt) => {
         const notice = buildStallNotification(receipt);
-        void this.notificationManager?.emitExplicit({
-          title: notice.title,
-          body: notice.body,
-        }).catch(() => { /* best-effort; a failed ping must not affect terminalisation */ });
+        // Logged, not sent: faults never go to Telegram (owner, 2026-12-29). The parent's watch fires, the receipt
+        // keeps the code, and the weekly failure review reads both.
+        logger.warn(`${notice.title} — ${notice.body}`);
       },
     });
     await runReceiptManager.init();

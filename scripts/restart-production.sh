@@ -248,7 +248,6 @@ BUILD_INPUT_PATHS=(
   "scripts/validation-server.ts"
   "scripts/validation-server-child.ts"
   "scripts/validation-server-stop.mjs"
-  "scripts/health-probe.sh"
   "scripts/wait-for-internal-api.mjs"
   "scripts/test-workspaces.mjs"
   "package-lock.json"
